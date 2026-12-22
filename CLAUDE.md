@@ -40,6 +40,8 @@ npx tsx scripts/checkAlbumEdit.mts       # replanejamento das fotos ao reeditar:
 npx tsx scripts/checkLanding.mts         # landing: folhas do herói, tons do fundo, pilha → dia → álbum, seção ativa do menu
 npx tsx scripts/checkDraft.mts           # rascunho no aparelho: ida e volta, foto sem arquivo, registro corrompido
 npx tsx scripts/checkHistory.mts         # desfazer/refazer: uma ação por entrada, páginas e capa separadas
+npx tsx scripts/checkPrintFiles.mts      # arquivo da gráfica: perfil, capa aberta, ordem das páginas, ZIP
+npx tsx scripts/checkAlbumCheck.mts      # conferência: página vazia, resolução impressa, texto no corte
 npx tsx scripts/checkAlbumFlow.mts       # /album: fotos fora do álbum, ordem da etapa 2, composição de partida das páginas
 
 # Supabase (exige conta de verdade; apaga o álbum de teste no fim):
@@ -53,8 +55,8 @@ geometria de impressão, composição, PDF ou a rolagem da landing.
 ## Arquitetura
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · `exifr` (EXIF)
-· `@dnd-kit` (arrastar na grade) · `@supabase/ssr` + `@supabase/supabase-js`
-(Fase 2). Sete dependências de produção — é para continuar assim; PDF é gerado
+· `@supabase/ssr` + `@supabase/supabase-js`
+(Fase 2). Seis dependências de produção — é para continuar assim; PDF é gerado
 à mão, sem biblioteca, e o editor não trouxe nenhuma (ícones, arraste e o livro
 3D são código local).
 
@@ -75,7 +77,8 @@ Features relevantes: `exif-reader` (parseExif, nunca lança), `album-builder`
 da `/album` e a ponte para o editor),
 `album-draft` (o rascunho guardado no aparelho),
 `album-print` (a régua de impressão, em milímetros), `album-editor` (o editor
-inteiro, ver abaixo), `album-export` (contrato `AlbumExporter` + `pdf/`), `auth`
+inteiro, ver abaixo), `album-check` (a conferência da etapa 5),
+`album-export` (contrato `AlbumExporter` + `pdf/` + `print/`), `auth`
 e `album-save` (Fase 2, ver abaixo), `album-contrib` e `album-edit` (Fase 3,
 ver abaixo), `i18n` (pt/en via localStorage), `theme`
 (claro/escuro via `data-theme` no `<html>`, sem estado React).
@@ -157,8 +160,8 @@ leitura de EXIF.
    `album-export/pdf/drawPrintPage.ts` a régua é `mm()`, não pixel de tela: o
    arquivo tem que bater com o gabarito, e gabarito é medido em mm. O arquivo
    sai na ordem de leitura — capa, miolo uma página por página, contracapa no
-   fim —, tudo com 5 mm de sangria. A lombada não entra no PDF por ora
-   (`drawSpine` continua pronta para uma exportação de gráfica). `pdfWriter.ts`
+   fim —, tudo com 5 mm de sangria. A lombada não entra no PDF; ela sai na
+   capa aberta do arquivo da gráfica (decisão 28). `pdfWriter.ts`
    empilha os JPEGs à mão (filtro `DCTDecode`, sem recompressão).
 9. **`motifPaths.ts` é a fonte única dos grafismos.** A tela desenha em SVG e o
    canvas do PDF desenha o mesmo `d` num `Path2D`. Dois desenhos parecidos em
@@ -325,6 +328,24 @@ leitura de EXIF.
     e o título que acompanha a etapa 1 usam `setAlbumQuietly`. O arraste inteiro
     é uma entrada (o toque é contado na captura da janela), e digitar junta por
     chave e pausa. A história morre com o editor: voltar à etapa 2 zera.
+28. **O arquivo da gráfica é outro arquivo, e a medida dela mora num perfil**
+    (`album-print/profiles.ts`). O editor continua na régua dele (`SPEC`); a
+    exportação encaixa uma na outra **sem escala**, pelo centro da área final.
+    - `buildPrintFiles` (`album-export/print/`) entrega um JPEG por vez: capa
+      aberta e páginas numeradas, em 300 dpi. Hoje vão para um ZIP escrito à
+      mão; o pedido automático deve consumir o mesmo gerador, sem mudar nada
+      nele. Nenhum outro módulo conhece medida de gráfica.
+    - `firstPageSide: 'right'` é **hipótese** até a gráfica responder. Com ela
+      entra uma página em branco antes e outra depois, para que as páginas que se
+      olham na tela se olhem no papel.
+    - `isProofed: false` esconde o botão de quem não abriu
+      `/album?impressao=teste`: ninguém viu esse arquivo impresso ainda.
+    - Folha espelhada de álbum antigo sai dividida nas duas páginas, no PDF e no
+      ZIP (`pageSource`/`drawSpreadHalf`).
+29. **A conferência aponta, não conserta nem impede** (`album-check/`, pura). As
+    medidas vêm de `slotBoxes` e `cropRatios`, os mesmos do arquivo: o aviso de
+    foto pequena fala dos pontos por polegada que vão ser impressos, com zoom e
+    recorte. Cada aviso leva à página (`initialPage` do editor).
 
 ### Landing — "o álbum é a página" (`features/landing/`)
 
@@ -451,7 +472,7 @@ leitura de EXIF.
   (`useAlbumEditSave`) entra no lugar de "Salvar na nuvem" e baixar não leva ao
   `/obrigado`. Guardar envia só as **incluídas**: foto tirada na etapa 2 sai do
   álbum e do bucket. O editor não sabe de onde a foto veio: recebe `Photo[]`
-  com `previewUrl`, que aqui é URL assinada. `AlbumEditWorkbench` ficou sem uso.
+  com `previewUrl`, que aqui é URL assinada.
 - **A página do álbum (`/album/[id]`) veste a roupa da conta, sem as abas**
   (`AccountShell section={null}`; desenho em `album-view/AlbumPageView`, a rota
   só carrega). "← Meus álbuns" para quem monta, título e ações (`AlbumHeader`:

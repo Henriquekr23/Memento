@@ -49,7 +49,7 @@ export const FAQ: Record<Lang, FaqCopy> = {
         question: 'Preciso criar conta?',
         landing: true,
         answer:
-          'Não para usar. A conta serve para duas coisas: guardar o álbum para voltar depois e gerar um link para compartilhar. Sem conta, o Memento funciona como sempre funcionou — monte e baixe o PDF na mesma sessão.',
+          'Não para usar. A conta serve para duas coisas: guardar o álbum para voltar depois e gerar um link para compartilhar. Sem conta, você monta e baixa o PDF do mesmo jeito.',
       },
       {
         question: 'O que exatamente é guardado quando eu salvo na nuvem?',
@@ -75,7 +75,12 @@ export const FAQ: Record<Lang, FaqCopy> = {
       {
         question: 'Dá para editar um álbum que já salvei?',
         answer:
-          'Ainda não. O álbum guardado abre para leitura; para mudar a composição, o caminho é montar de novo e salvar. Reabrir para edição é o próximo passo.',
+          'Dá. Abra o álbum em "Meus álbuns" e toque em "Editar o álbum": ele volta nas mesmas etapas, com as páginas como você deixou. As mudanças só valem depois de "Guardar mudanças". Um álbum dado por pronto precisa ser reaberto antes.',
+      },
+      {
+        question: 'Se eu fechar a página no meio, perco o álbum?',
+        answer:
+          'Em geral, não. Enquanto você monta, um rascunho fica guardado neste aparelho e neste navegador, com as fotos originais, e a página oferece continuar de onde parou. Nada disso é enviado. Mas o navegador pode limpar esse espaço, e alguns apagam depois de dias sem visita: para guardar de verdade, baixe o PDF ou salve na nuvem.',
       },
       {
         question: 'Esqueci minha senha. E agora?',
@@ -135,7 +140,7 @@ export const FAQ: Record<Lang, FaqCopy> = {
         question: 'Do I need an account?',
         landing: true,
         answer:
-          'Not to use it. The account does two things: it keeps the album so you can come back, and it creates a link to share. Without one, Memento works exactly as it always did — build and download the PDF in the same session.',
+          'Not to use it. The account does two things: it keeps the album so you can come back, and it creates a link to share. Without one, you can still build the album and download the PDF.',
       },
       {
         question: 'What exactly is stored when I save to the cloud?',
@@ -161,7 +166,12 @@ export const FAQ: Record<Lang, FaqCopy> = {
       {
         question: 'Can I edit an album I already saved?',
         answer:
-          'Not yet. A saved album opens for reading; to change the composition, build it again and save. Reopening for editing is the next step.',
+          'Yes. Open the album under "My albums" and choose "Edit": it comes back in the same steps, with the pages as you left them. Changes only count after "Save changes". An album marked as finished has to be reopened first.',
+      },
+      {
+        question: 'If I close the page halfway, do I lose the album?',
+        answer:
+          'Usually not. While you build, a draft is kept on this device and in this browser, with the original photos, and the page offers to pick up where you left off. None of it is uploaded. But the browser may clear that space, and some do after days without a visit: to really keep it, download the PDF or save it to the cloud.',
       },
       {
         question: 'I forgot my password. Now what?',

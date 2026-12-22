@@ -28,7 +28,7 @@ arquivo malformado não derrube o processo.
 | Vazar GPS de casa no álbum compartilhado | O que sobe é uma cópia redesenhada em canvas: o EXIF não atravessa |
 | Descoberta de álbuns por varredura | Id é UUID v4; privado, inexistente e apagado devolvem o mesmo 404 |
 | Arquivo malicioso derrubar a aba | Tipo validado por MIME **e** extensão, limite de 80 MB na importação e de 10 MB no bucket |
-| Sobrar dado em computador compartilhado | Sem conta, nada é persistido além do idioma; com conta, "Sair" encerra a sessão |
+| Sobrar dado em computador compartilhado | O álbum em montagem fica no IndexedDB deste navegador, com as fotos originais (EXIF e GPS inclusive), e nunca é enviado: a tela diz que ele está lá e oferece "Apagar rascunho". Salvar na nuvem também o apaga. Com conta, "Sair" encerra a sessão, mas **não** apaga o rascunho |
 
 ## Chaves e variáveis de ambiente
 
