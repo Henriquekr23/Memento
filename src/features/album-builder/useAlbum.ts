@@ -38,6 +38,11 @@ const INITIAL_STATUS: ImportStatus = {
 export interface AlbumSeed {
   name?: string;
   photos?: readonly Photo[];
+  /**
+   * Se a ordem que chega já é decisão de alguém. Sem dizer nada, é: só o
+   * rascunho do aparelho sabe que ninguém mexeu nela ainda.
+   */
+  isManuallyOrdered?: boolean;
 }
 
 export function useAlbum(seed?: AlbumSeed) {
@@ -55,7 +60,7 @@ export function useAlbum(seed?: AlbumSeed) {
    * pessoa abriu para mexer num detalhe.
    */
   const [isManuallyOrdered, setIsManuallyOrdered] = useState(
-    (seed?.photos?.length ?? 0) > 0,
+    seed?.isManuallyOrdered ?? (seed?.photos?.length ?? 0) > 0,
   );
 
   // Object URLs precisam ser revogados para não vazar memória.

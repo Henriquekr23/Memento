@@ -38,6 +38,7 @@ npx tsx scripts/checkPrintSpec.mts       # geometria de impressão: formato, san
 npx tsx scripts/checkFrameCrop.mts       # enquadramento da foto (encaixe, zoom, limite do arraste) e margens da página
 npx tsx scripts/checkAlbumEdit.mts       # replanejamento das fotos ao reeditar: o que sobe, o que fica, o que sai do bucket
 npx tsx scripts/checkLanding.mts         # landing: folhas do herói, tons do fundo, pilha → dia → álbum, seção ativa do menu
+npx tsx scripts/checkDraft.mts           # rascunho no aparelho: ida e volta, foto sem arquivo, registro corrompido
 npx tsx scripts/checkAlbumFlow.mts       # /album: fotos fora do álbum, ordem da etapa 2, composição de partida das páginas
 
 # Supabase (exige conta de verdade; apaga o álbum de teste no fim):
@@ -71,6 +72,7 @@ Features relevantes: `exif-reader` (parseExif, nunca lança), `album-builder`
 (`useAlbum` = o **acervo**: importação, EXIF, ordem cronológica;
 `useAlbumSelection` = quem está fora do álbum), `album-flow` (as etapas 1 e 2
 da `/album` e a ponte para o editor),
+`album-draft` (o rascunho guardado no aparelho),
 `album-print` (a régua de impressão, em milímetros), `album-editor` (o editor
 inteiro, ver abaixo), `album-export` (contrato `AlbumExporter` + `pdf/`), `auth`
 e `album-save` (Fase 2, ver abaixo), `album-contrib` e `album-edit` (Fase 3,
@@ -179,10 +181,22 @@ leitura de EXIF.
     e depois", pílula do menu) também escreve variável direto no nó.
     `setState` só para o que muda raramente (seção ativa do menu, foto
     organizada). Ver a seção "Landing" abaixo.
-14. **Sem persistência de conteúdo fora da Fase 2.** Recarregar `/album` (modo
-    local) perde o álbum — intencional. Exceções que não são conteúdo: idioma
-    (`localStorage`) e a ponte para `/obrigado` (`sessionStorage`, consumida na
-    leitura).
+14. **O álbum em montagem é guardado no aparelho, nunca enviado**
+    (`album-draft/`). Recarregar a `/album` oferece "Continuar de onde parei":
+    fotos originais, fora do álbum, divisão, composição e etapa voltam do
+    IndexedDB, então o PDF continua saindo em resolução cheia.
+    - `LocalAlbumFlow` fica **por fora** do `AlbumFlow`, que recebe o rascunho
+      como recebe um álbum da nuvem (`startState`). Recomeçar é trocar a `key`.
+    - Um rascunho por vez, e uma aba por vez (`draftLock.ts`, Web Locks): a
+      segunda aba monta sem guardar, e diz isso.
+    - "Guardado" só aparece depois de a transação confirmar. Sem espaço ou com
+      falha, a linha sob as etapas avisa, e sair da página pergunta antes.
+    - Falha de leitura não é "não existe": só apaga o que está lá quem leu e viu
+      que não havia rascunho. `parseDraft` nunca lança.
+    - Salvar na nuvem apaga o rascunho. Reeditar (`/album/{id}/editar`) não tem
+      rascunho, só o aviso ao sair (`useLeaveWarning`).
+    - Fora isso: idioma (`localStorage`) e a ponte para `/obrigado`
+      (`sessionStorage`, consumida na leitura).
 15. **Importar não abre o editor, e a `/album` tem cinco etapas**
     (`album-flow/`): 1 nome e fotos (o nome se escreve na capa, a área de
     soltar fica ao lado), 2 ordem (`PhotoSorter`), 3 páginas, 4 capa e

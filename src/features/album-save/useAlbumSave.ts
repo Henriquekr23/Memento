@@ -30,7 +30,7 @@ export interface SaveInput {
  * aparece por cima; assim que a sessão existe, `resume()` continua de onde
  * parou, sem que ela precise clicar de novo.
  */
-export function useAlbumSave() {
+export function useAlbumSave({ onSaved }: { onSaved?: () => Promise<void> | void } = {}) {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [progress, setProgress] = useState<SaveProgress | null>(null);
@@ -57,6 +57,8 @@ export function useAlbumSave() {
           return false;
         }
 
+        await onSaved?.();
+
         // `refresh` antes de navegar: a lista é um server component e, sem
         // isto, apareceria com o cache anterior — sem o álbum recém-salvo.
         router.refresh();
@@ -67,7 +69,7 @@ export function useAlbumSave() {
         setProgress(null);
       }
     },
-    [router],
+    [onSaved, router],
   );
 
   const save = useCallback(
