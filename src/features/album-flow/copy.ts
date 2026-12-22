@@ -95,6 +95,9 @@ export interface FlowCopy {
   finishTitle: string;
   finishLead: string;
   downloadPdf: string;
+  /** Com o arquivo da gráfica ao lado, o PDF precisa dizer para que serve. */
+  downloadRead: string;
+  downloadPrint: string;
   backToEdit: string;
   saveCloud: string;
   saving: string;
@@ -226,6 +229,8 @@ const pt: FlowCopy = {
   finishTitle: 'Seu álbum está pronto.',
   finishLead: 'Folheie antes de baixar. Dá para voltar e mudar o que quiser.',
   downloadPdf: 'Baixar PDF',
+  downloadRead: 'Baixar para ler',
+  downloadPrint: 'Baixar para imprimir',
   backToEdit: 'Voltar e editar',
   saveCloud: 'Salvar na nuvem',
   saving: 'Guardando…',
@@ -358,6 +363,8 @@ const en: FlowCopy = {
   finishTitle: 'Your album is ready.',
   finishLead: 'Flip through it before downloading. You can go back and change anything.',
   downloadPdf: 'Download PDF',
+  downloadRead: 'Download to read',
+  downloadPrint: 'Download to print',
   backToEdit: 'Back to editing',
   saveCloud: 'Save to cloud',
   saving: 'Saving…',

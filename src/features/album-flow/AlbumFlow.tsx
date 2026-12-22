@@ -41,6 +41,7 @@ import { StepNav, type Step } from '@/features/album-flow/StepNav';
 import { StepOrder } from '@/features/album-flow/StepOrder';
 import { ContinueButton, StepStart } from '@/features/album-flow/StepStart';
 import { UndoToast } from '@/features/album-flow/UndoToast';
+import { usePrintAccess } from '@/features/album-print/usePrintAccess';
 import { useLeaveWarning } from '@/features/album-flow/useLeaveWarning';
 import { useAlbumSave } from '@/features/album-save/useAlbumSave';
 import { InlineAuthDialog } from '@/features/auth/InlineAuthDialog';
@@ -167,6 +168,7 @@ export function AlbumFlow({
   const [start] = useState(() => startState(edit, draft?.restored));
   const album = useAlbum(start ?? undefined);
   const selection = useAlbumSelection(album.photos, start?.excluded);
+  const canPrint = usePrintAccess();
   const { exportAlbum, isExporting, progress, error } = useAlbumExport();
   const editSave = useAlbumEditSave();
 
@@ -190,6 +192,8 @@ export function AlbumFlow({
     start?.composition ?? null,
   );
   const [editorKey, setEditorKey] = useState(0);
+  /** A página em que o editor abre — a do aviso que a pessoa tocou. */
+  const [focusPage, setFocusPage] = useState(0);
   /**
    * A ordem (quem está e em que sequência) da última vez que a composição e a
    * etapa 2 concordaram. Diferente na volta = a pessoa mudou a ordem, e refazer
@@ -311,9 +315,10 @@ export function AlbumFlow({
   /* ── navegação entre etapas ─────────────────────────────────────────── */
 
   /** Entra nas páginas, na capa ou na finalização com esta composição. */
-  const enter = useCallback((next: EditorAlbum, target: BuildStep) => {
+  const enter = useCallback((next: EditorAlbum, target: BuildStep, page = 0) => {
     setComposition(next);
     if (target !== 5) {
+      setFocusPage(page);
       setEditorSeed(next);
       setEditorKey((key) => key + 1);
     }
@@ -739,6 +744,16 @@ export function AlbumFlow({
               exportError={error}
               save={finishSave}
               onDownload={() => void handleExport(composition)}
+              onDownloadPrint={
+                canPrint
+                  ? () =>
+                      void exportAlbum(
+                        { name: album.name, photos: included, album: composition },
+                        'print',
+                      )
+                  : undefined
+              }
+              onOpenPage={(index) => enter(composition, 3, index ?? 0)}
               onBack={() => goTo(4)}
             />
           )}
@@ -758,6 +773,7 @@ export function AlbumFlow({
                 onName={album.setName}
                 initialAlbum={editorSeed}
                 onChange={setComposition}
+                initialPage={focusPage}
                 mode={step === 3 ? 'pages' : 'cover'}
                 renderBoard={renderBoard}
               />

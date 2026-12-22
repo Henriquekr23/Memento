@@ -7,6 +7,9 @@ import { useLang } from '@/features/i18n/LangProvider';
 import type { EditorAlbum } from '@/types/album-editor';
 import type { Photo } from '@/types/photo';
 
+import { AlbumCheck } from '@/features/album-check/AlbumCheck';
+import { CURRENT_PROFILE } from '@/features/album-print/profiles';
+
 import { FLOW_COPY } from './copy';
 
 /**
@@ -46,6 +49,8 @@ export function StepFinish({
   exportError,
   save,
   onDownload,
+  onDownloadPrint,
+  onOpenPage,
   onBack,
 }: {
   name: string;
@@ -60,6 +65,10 @@ export function StepFinish({
   /** `null` sem Supabase: só sobra o PDF. */
   save: FinishSave | null;
   onDownload: () => void;
+  /** Os arquivos da gráfica; sem isto, o botão não aparece. */
+  onDownloadPrint?: () => void;
+  /** Volta às páginas com esta escolhida (`null`: só volta às páginas). */
+  onOpenPage: (index: number | null) => void;
   onBack: () => void;
 }) {
   const { lang } = useLang();
@@ -83,6 +92,14 @@ export function StepFinish({
           layout="rail"
         />
       </div>
+
+      <AlbumCheck
+        album={album}
+        photos={photos}
+        profile={onDownloadPrint ? CURRENT_PROFILE : undefined}
+        onOpenPage={onOpenPage}
+        onOpenCover={onBack}
+      />
 
       <div className="af-build-notes">
         {isExporting && exportProgress && (
@@ -123,6 +140,17 @@ export function StepFinish({
               {isSaving ? save.busyLabel : save.label}
             </button>
           )}
+          {onDownloadPrint && (
+            <button
+              type="button"
+              className="af-btn af-btn-ghost af-btn-xl"
+              disabled={isSaving || isExporting}
+              onClick={onDownloadPrint}
+            >
+              <IconDownload size={17} />
+              {t.downloadPrint}
+            </button>
+          )}
           <button
             type="button"
             className="af-btn af-btn-primary af-btn-xl"
@@ -130,7 +158,7 @@ export function StepFinish({
             onClick={onDownload}
           >
             <IconDownload size={17} />
-            {t.downloadPdf}
+            {onDownloadPrint ? t.downloadRead : t.downloadPdf}
           </button>
         </div>
       </div>

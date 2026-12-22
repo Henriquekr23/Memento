@@ -6078,6 +6078,48 @@ textarea.ae-input {
   display: none;
 }
 
+/* A conferência da etapa 5: o que falta, e o caminho até a página. */
+.af-check {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 24px;
+  border: 1px solid var(--album-line);
+  border-radius: 20px;
+  background: var(--color-surface-2);
+}
+.af-check-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.af-check ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.af-check li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+  padding: 8px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--album-ink-2);
+}
+.af-check li + li {
+  border-top: 1px solid var(--album-line);
+}
+.af-check-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+
 /* ── botões ────────────────────────────────────────────────────────────── */
 .af-btn {
   display: inline-flex;

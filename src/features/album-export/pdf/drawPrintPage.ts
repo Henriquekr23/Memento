@@ -234,9 +234,34 @@ export interface PrintPageSide {
   number: number;
 }
 
+/**
+ * De quem é o desenho de uma página. Na folha espelhada (álbum antigo: uma foto
+ * só atravessando as duas), as duas páginas desenham a **da esquerda**, cada
+ * uma com a sua metade.
+ */
+export interface PageSource {
+  page: EditorPage;
+  half: 'left' | 'right' | null;
+}
+
+export function pageSource(pages: readonly EditorPage[], index: number): PageSource {
+  const isLeft = index % 2 === 0;
+  const left = isLeft ? pages[index] : pages[index - 1];
+  if (left.spread) return { page: left, half: isLeft ? 'left' : 'right' };
+  return { page: pages[index], half: null };
+}
+
+/**
+ * O lado da lombada e o número. A folha do editor é o par (par, ímpar) aberto:
+ * a página de índice par é a da **esquerda**, e a lombada dela fica à direita.
+ */
+export function pageSide(index: number): PrintPageSide {
+  return { spineSide: index % 2 === 0 ? 'right' : 'left', number: index + 1 };
+}
+
 /** Tamanho do arquivo de uma página: área final mais sangria dos dois lados. */
-const FILE_W = SPEC.trim.w + SPEC.bleed * 2;
-const FILE_H = SPEC.trim.h + SPEC.bleed * 2;
+export const FILE_W = SPEC.trim.w + SPEC.bleed * 2;
+export const FILE_H = SPEC.trim.h + SPEC.bleed * 2;
 
 /**
  * Retângulos dos quadros, em milímetros a partir da **borda do arquivo**.
@@ -246,7 +271,7 @@ const FILE_H = SPEC.trim.h + SPEC.bleed * 2;
  * a metade do arquivo — que é também a metade da área final, já que a sangria é
  * igual dos dois lados.
  */
-function slotBoxes(page: EditorPage, spineSide: 'left' | 'right') {
+export function slotBoxes(page: EditorPage, spineSide: 'left' | 'right') {
   // "Página inteira" sangra sempre, e "com margem" tem margem sempre: são os
   // dois layouts de uma foto só, e um vira o outro se o preenchimento mandasse
   // neles.
@@ -328,11 +353,13 @@ function drawTextBlock(
   mm: Ruler,
   originX: number,
   originY: number,
+  /** Largura da régua de %, em mm: a página, ou as duas da folha espelhada. */
+  widthMm: number = SPEC.trim.w,
 ): void {
   const text = block.uppercase ? block.text.toUpperCase() : block.text;
   if (!text.trim()) return;
 
-  const trimW = mm(SPEC.trim.w);
+  const trimW = mm(widthMm);
   const trimH = mm(SPEC.trim.h);
   const size = mm(block.size);
   const padX = size * TEXT_PAD.x;
@@ -471,10 +498,49 @@ function drawTextPage(
   ctx.globalAlpha = 1;
 }
 
+/**
+ * A metade de uma folha espelhada. Na tela, o desenho tem a largura das duas
+ * páginas com sangria e é centrado na dobra; aqui ele é o mesmo, e a borda do
+ * arquivo é que recorta a metade.
+ */
+function drawSpreadHalf(
+  ctx: CanvasRenderingContext2D,
+  page: EditorPage,
+  context: PrintContext,
+  mm: Ruler,
+  half: 'left' | 'right',
+): void {
+  const fold = half === 'left' ? SPEC.bleed + SPEC.trim.w : SPEC.bleed;
+  const x = fold - FILE_W;
+  const texts = (behind: boolean) => {
+    for (const block of page.textBlocks) {
+      if (block.behind !== behind) continue;
+      drawTextBlock(
+        ctx, block, context, mm, mm(x + SPEC.bleed), mm(SPEC.bleed), FILE_W * 2 - SPEC.bleed * 2,
+      );
+    }
+  };
+
+  texts(true);
+  const frame = page.slots[0];
+  const image = frame.photoId ? context.images.get(frame.photoId) : undefined;
+  const box = { x: mm(x), y: 0, w: mm(FILE_W * 2), h: mm(FILE_H) };
+  if (image) {
+    drawFramed(ctx, image, box, frame);
+  } else {
+    ctx.fillStyle = EMPTY_FRAME;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+  }
+  texts(false);
+}
+
+/** O quadro sem foto, um pouco mais escuro que o papel. */
+const EMPTY_FRAME = '#efece7';
+
 /** Uma página do miolo, no arquivo com sangria. */
 export function drawInnerPage(
   ctx: CanvasRenderingContext2D,
-  page: EditorPage,
+  { page, half }: PageSource,
   context: PrintContext,
   mm: Ruler,
   side: PrintPageSide,
@@ -484,6 +550,11 @@ export function drawInnerPage(
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+  if (half) {
+    drawSpreadHalf(ctx, page, context, mm, half);
+    return;
+  }
 
   // Texto de trás primeiro: ele é fundo da foto, não legenda dela.
   for (const block of page.textBlocks) {
@@ -502,7 +573,7 @@ export function drawInnerPage(
       const box = boxes[i];
       const pixels = { x: mm(box.x), y: mm(box.y), w: mm(box.w), h: mm(box.h) };
       if (!image) {
-        ctx.fillStyle = '#efece7';
+        ctx.fillStyle = EMPTY_FRAME;
         ctx.fillRect(pixels.x, pixels.y, pixels.w, pixels.h);
         continue;
       }
@@ -525,8 +596,19 @@ export function drawCover(
 ): void {
   ctx.fillStyle = context.paper;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  drawCoverElements(ctx, context, mm, mm(SPEC.bleed), mm(SPEC.bleed));
+}
+
+/** Só os elementos: `originX/Y` é o canto da área final dentro do canvas. */
+export function drawCoverElements(
+  ctx: CanvasRenderingContext2D,
+  context: PrintContext,
+  mm: Ruler,
+  originX: number,
+  originY: number,
+): void {
   for (const element of context.album.elements) {
-    drawCoverElement(ctx, element, context, mm, mm(SPEC.bleed), mm(SPEC.bleed));
+    drawCoverElement(ctx, element, context, mm, originX, originY);
   }
 }
 
@@ -538,7 +620,17 @@ export function drawBackCover(
 ): void {
   ctx.fillStyle = context.paper;
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  drawBackText(ctx, context, mm, mm(SPEC.bleed), mm(SPEC.bleed));
+}
 
+/** O texto da contracapa, no pé da área segura. */
+export function drawBackText(
+  ctx: CanvasRenderingContext2D,
+  context: PrintContext,
+  mm: Ruler,
+  originX: number,
+  originY: number,
+): void {
   const { back } = context.album;
   if (!back.show || !back.text.trim()) return;
 
@@ -549,11 +641,11 @@ export function drawBackCover(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
 
-  const x = mm(SPEC.bleed + SPEC.safe.outer);
+  const x = originX + mm(SPEC.safe.outer);
   const width = mm(SPEC.trim.w - SPEC.safe.outer - SPEC.safe.spine);
   const lines = wrap(ctx, back.text, width);
   const lineHeight = size * 1.5;
-  let y = mm(SPEC.bleed + SPEC.trim.h - SPEC.safe.bottom) - (lines.length - 1) * lineHeight;
+  let y = originY + mm(SPEC.trim.h - SPEC.safe.bottom) - (lines.length - 1) * lineHeight;
 
   for (const line of lines) {
     ctx.fillText(line, x, y);
@@ -562,16 +654,14 @@ export function drawBackCover(
   ctx.globalAlpha = 1;
 }
 
-/** A lombada, no arquivo próprio: sangria só em cima e embaixo. */
-export function drawSpine(
+/** O título na lombada, dentro da capa aberta. Todas as medidas em mm. */
+export function drawSpineText(
   ctx: CanvasRenderingContext2D,
   context: PrintContext,
   mm: Ruler,
   spineTextMm: number,
+  box: { centerX: number; top: number; height: number },
 ): void {
-  ctx.fillStyle = context.paper;
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-
   const title = titleOf(context.album);
   const { spine } = context.album;
   if (!spine.show || !title) return;
@@ -581,7 +671,7 @@ export function drawSpine(
 
   const size = mm(spineTextMm);
   ctx.save();
-  ctx.translate(ctx.canvas.width / 2, (spine.offset / 100) * ctx.canvas.height);
+  ctx.translate(mm(box.centerX), mm(box.top + (spine.offset / 100) * box.height));
   ctx.rotate(((spine.direction === 'ascending' ? -90 : 90) * Math.PI) / 180);
   ctx.font = `${context.weight[title.font] ?? 400} ${size}px ${
     context.family[title.font] ?? 'sans-serif'

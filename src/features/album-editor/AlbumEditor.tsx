@@ -121,6 +121,8 @@ export interface AlbumEditorProps {
    * guias de impressão e a ficha técnica do topo.
    */
   mode?: EditorMode;
+  /** Página já escolhida ao abrir (veio de um aviso da conferência). */
+  initialPage?: number;
   /** A visão geral das páginas, desenhada por quem chama (modo `pages`). */
   renderBoard?: (api: BoardApi) => React.ReactNode;
 }
@@ -144,6 +146,7 @@ export function AlbumEditor({
   onExport,
   actions,
   mode = 'full',
+  initialPage = 0,
   renderBoard,
 }: AlbumEditorProps) {
   const simple = mode !== 'full';
@@ -170,10 +173,12 @@ export function AlbumEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [snap, setSnap] = useState<SnapState>({ x: false, y: false });
   const [guides, setGuides] = useState(false);
-  const [sheetIndex, setSheetIndex] = useState(0);
+  const [sheetIndex, setSheetIndex] = useState(Math.floor(initialPage / 2));
   const [selectedSlot, setSelectedSlot] = useState(0);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
-  const [activeSide, setActiveSide] = useState<'left' | 'right'>('left');
+  const [activeSide, setActiveSide] = useState<'left' | 'right'>(
+    initialPage % 2 === 0 ? 'left' : 'right',
+  );
   /** Escala de encaixe: quanto o álbum precisa medir para caber na bancada. */
   const [fitPpm, setFitPpm] = useState(1.7);
 
