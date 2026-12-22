@@ -12,7 +12,7 @@ import type {
   PageTextBlock,
   PhotoFrame,
 } from '@/types/album-editor';
-import { resetFraming } from '@/types/album-editor';
+import { resetFraming, titleOf } from '@/types/album-editor';
 import type { Photo } from '@/types/photo';
 
 import { Book3D } from './Book3D';
@@ -20,6 +20,7 @@ import { CoverInspector } from './CoverInspector';
 import { CoverWrap, type SnapState } from './CoverWrap';
 import { EDITOR_COPY } from './copy';
 import { useTrackDrag } from './controls';
+import { firstChangedPage, type HistoryScope } from './history';
 import {
   IconBook,
   IconChevronLeft,
@@ -28,9 +29,11 @@ import {
   IconGrid,
   IconLayers,
   IconPlus,
+  IconRedo,
   IconRuler,
   IconTrash,
   IconType,
+  IconUndo,
 } from './icons';
 import { SheetPreview } from './PageView';
 import { PagesInspector } from './PagesInspector';
@@ -199,10 +202,16 @@ export function AlbumEditor({
   useEffect(() => {
     if (!titleElement || titleElement.kind !== 'text') return;
     if (titleElement.text === name) return;
-    state.updateElement(titleElement.id, { text: name });
-    // `state.updateElement` é estável (useCallback sem dependências).
+    state.syncTitle(name);
+    // Só o nome dispara: `syncTitle` é estável, e o texto do título é o alvo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, titleElement?.id]);
+
+  /** O nome escrito aqui dentro: uma ação, que o "Desfazer" devolve. */
+  const renameAlbum = (next: string) => {
+    if (titleElement) state.updateElement(titleElement.id, { text: next });
+    onName(next);
+  };
 
   /* Fotos recém-importadas caem nas páginas em ordem, sem desmanchar nada. */
   useEffect(() => {
@@ -379,6 +388,43 @@ export function AlbumEditor({
     canRemoveSheet: album.pages.length > minPages,
   };
 
+  /* ── desfazer e refazer ───────────────────────────────────────────────── */
+  const scope: HistoryScope = view === 'cover' || view === 'book' ? 'cover' : 'pages';
+
+  const travel = (direction: 'undo' | 'redo') => {
+    const next = state.travel(scope, direction);
+    if (!next) return;
+    if (scope === 'cover') {
+      // O nome do álbum mora fora do editor, e o título é ele.
+      const title = titleOf(next);
+      if (title && title.text !== name) onName(title.text);
+      return;
+    }
+    // A mudança tem de acontecer à vista de quem desfez.
+    const changed = firstChangedPage(album.pages, next.pages);
+    if (changed !== null && changed !== activePage) selectPage(changed);
+  };
+  const travelRef = useRef(travel);
+  useEffect(() => {
+    travelRef.current = travel;
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      // Dentro de um campo de texto, desfazer é o do próprio campo. O controle
+      // deslizante também é `input`, mas não tem o que desfazer sozinho.
+      const target = event.target as HTMLElement | null;
+      if (target?.matches?.('input:not([type="range"]), textarea, select')) return;
+      if (target?.isContentEditable) return;
+      event.preventDefault();
+      travelRef.current(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const onTextChange = (
     pageIndex: number,
     id: string,
@@ -438,7 +484,7 @@ export function AlbumEditor({
             value={name}
             aria-label={copy.albumNameAria}
             placeholder={copy.albumNamePlaceholder}
-            onChange={(event) => onName(event.target.value)}
+            onChange={(event) => renameAlbum(event.target.value)}
           />
         </div>
 
@@ -661,6 +707,26 @@ export function AlbumEditor({
                 tamanho fixo. Um controle que não muda nada é pior que a
                 ausência dele. */}
             {view !== 'grid' && view !== 'board' && <ZoomControls zoom={zoom} copy={copy} />}
+            <div className="ae-zoom ae-history" role="group" aria-label={copy.historyGroup}>
+              <button
+                type="button"
+                aria-label={copy.undo}
+                title={copy.undoTip}
+                disabled={!state.canUndo(scope)}
+                onClick={() => travel('undo')}
+              >
+                <IconUndo size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label={copy.redo}
+                title={copy.redoTip}
+                disabled={!state.canRedo(scope)}
+                onClick={() => travel('redo')}
+              >
+                <IconRedo size={15} />
+              </button>
+            </div>
           </div>
 
           {(view === 'pages' || view === 'grid') && (
@@ -747,7 +813,7 @@ export function AlbumEditor({
               selectedId={selectedId}
               onSelect={setSelectedId}
               name={name}
-              onName={onName}
+              onName={renameAlbum}
             />
           )}
 

@@ -39,6 +39,7 @@ npx tsx scripts/checkFrameCrop.mts       # enquadramento da foto (encaixe, zoom,
 npx tsx scripts/checkAlbumEdit.mts       # replanejamento das fotos ao reeditar: o que sobe, o que fica, o que sai do bucket
 npx tsx scripts/checkLanding.mts         # landing: folhas do herói, tons do fundo, pilha → dia → álbum, seção ativa do menu
 npx tsx scripts/checkDraft.mts           # rascunho no aparelho: ida e volta, foto sem arquivo, registro corrompido
+npx tsx scripts/checkHistory.mts         # desfazer/refazer: uma ação por entrada, páginas e capa separadas
 npx tsx scripts/checkAlbumFlow.mts       # /album: fotos fora do álbum, ordem da etapa 2, composição de partida das páginas
 
 # Supabase (exige conta de verdade; apaga o álbum de teste no fim):
@@ -306,6 +307,13 @@ leitura de EXIF.
     960 px). O nó do trilho é
     criado por quem chama: uma referência devolvida de dentro de um hook e lida
     na renderização é o que a regra `react-hooks/refs` proíbe.
+27. **Desfazer tem duas histórias, páginas e capa** (`history.ts`, pura). As
+    etapas 3 e 4 são a mesma instância do editor: com uma história só, desfazer
+    na capa mudaria uma página fora da tela. Toda mudança de quem monta passa
+    pelo `setAlbum` de `useEditorAlbum`, que registra; preenchimento automático
+    e o título que acompanha a etapa 1 usam `setAlbumQuietly`. O arraste inteiro
+    é uma entrada (o toque é contado na captura da janela), e digitar junta por
+    chave e pausa. A história morre com o editor: voltar à etapa 2 zera.
 
 ### Landing — "o álbum é a página" (`features/landing/`)
 

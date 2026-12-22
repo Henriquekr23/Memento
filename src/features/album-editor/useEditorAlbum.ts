@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { paperById, spineWidth } from '@/features/album-print/spec';
 import type {
@@ -21,6 +21,7 @@ import {
 import type { Photo } from '@/types/photo';
 
 import { emptyAlbum } from './emptyAlbum';
+import { emptyHistory, record, step, type History, type HistoryScope } from './history';
 import { relayoutPage } from './relayout';
 
 /** Número mínimo de páginas: um álbum precisa de pelo menos uma folha aberta. */
@@ -61,6 +62,11 @@ export function movePageIn(
   return next;
 }
 
+/** As mudanças já são o que está lá? Então não há o que registrar. */
+function sameValues<T extends object>(target: T, changes: Partial<T>): boolean {
+  return (Object.keys(changes) as (keyof T)[]).every((key) => target[key] === changes[key]);
+}
+
 /**
  * Estado do editor.
  *
@@ -70,22 +76,102 @@ export function movePageIn(
  * leitura de EXIF intacta enquanto a montagem muda por completo.
  */
 export function useEditorAlbum(initial?: EditorAlbum) {
-  const [album, setAlbum] = useState<EditorAlbum>(() => initial ?? emptyAlbum());
+  const [{ album, history }, setState] = useState<{ album: EditorAlbum; history: History }>(
+    () => ({ album: initial ?? emptyAlbum(), history: emptyHistory() }),
+  );
+
+  /* O gesto em curso, para o arraste inteiro virar uma entrada só na história.
+     Escuta na captura da janela: chega antes de qualquer peça reagir ao toque. */
+  const gesture = useRef({ id: 0, isHolding: false });
+  useEffect(() => {
+    const onDown = () => {
+      gesture.current = { id: gesture.current.id + 1, isHolding: true };
+    };
+    const onUp = () => {
+      gesture.current.isHolding = false;
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+    };
+  }, []);
+
+  /**
+   * O único caminho de toda mudança feita por quem monta: aplica e registra na
+   * história. `key` junta as mudanças seguidas da mesma coisa (digitar).
+   * Quem devolve o mesmo álbum não mudou nada, e não vira entrada.
+   */
+  const setAlbum = useCallback(
+    (update: (current: EditorAlbum) => EditorAlbum, key: string | null = null) => {
+      const stamp = {
+        key,
+        at: Date.now(),
+        gesture: gesture.current.id,
+        isHolding: gesture.current.isHolding,
+      };
+      setState((current) => {
+        const next = update(current.album);
+        if (next === current.album) return current;
+        return { album: next, history: record(current.history, current.album, next, stamp) };
+      });
+    },
+    [],
+  );
+
+  /** Mudança que não é de ninguém (preenchimento automático): fora da história. */
+  const setAlbumQuietly = useCallback((update: (current: EditorAlbum) => EditorAlbum) => {
+    setState((current) => {
+      const next = update(current.album);
+      return next === current.album ? current : { ...current, album: next };
+    });
+  }, []);
+
+  /** Desfaz ou refaz; devolve o álbum que ficou, ou `null` se não havia o quê. */
+  const travel = useCallback(
+    (scope: HistoryScope, direction: 'undo' | 'redo'): EditorAlbum | null => {
+      const result = step(history, album, scope, direction);
+      if (!result) return null;
+      setState(result);
+      return result.album;
+    },
+    [album, history],
+  );
 
   const patch = useCallback((changes: Partial<EditorAlbum>) => {
-    setAlbum((current) => ({ ...current, ...changes }));
-  }, []);
+    setAlbum((current) => ({ ...current, ...changes }), `album:${Object.keys(changes)}`);
+  }, [setAlbum]);
 
   /* ── capa ────────────────────────────────────────────────────────────── */
 
   const updateElement = useCallback((id: string, changes: Partial<CoverElement>) => {
-    setAlbum((current) => ({
+    setAlbum((current) => {
+      const element = current.elements.find((item) => item.id === id);
+      if (!element || sameValues(element, changes)) return current;
+      return {
+        ...current,
+        elements: current.elements.map((item) =>
+          item.id === id ? ({ ...item, ...changes } as CoverElement) : item,
+        ),
+      };
+    }, `element:${id}:${Object.keys(changes)}`);
+  }, [setAlbum]);
+
+  /**
+   * O texto do título acompanhando o nome do álbum que chegou de fora (a etapa
+   * 1). Não é uma ação do editor: desfazer não devolve o nome antigo.
+   */
+  const syncTitle = useCallback((text: string) => {
+    setAlbumQuietly((current) => ({
       ...current,
       elements: current.elements.map((element) =>
-        element.id === id ? ({ ...element, ...changes } as CoverElement) : element,
+        element.kind === 'text' && element.role === 'title' ? { ...element, text } : element,
       ),
     }));
-  }, []);
+  }, [setAlbumQuietly]);
 
   /** O título nunca é removível: é ele que a lombada reflete. */
   const removeElement = useCallback((id: string) => {
@@ -96,7 +182,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
           element.id !== id || (element.kind === 'text' && element.role === 'title'),
       ),
     }));
-  }, []);
+  }, [setAlbum]);
 
   const addText = useCallback((text: string) => {
     // Entra embaixo do título, como subtítulo — no y 30 de antes ele caía em
@@ -111,7 +197,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
     });
     setAlbum((current) => ({ ...current, elements: [...current.elements, element] }));
     return element.id;
-  }, []);
+  }, [setAlbum]);
 
   /**
    * Emoji na capa: um texto de um caractere, sem caixa alta nem entreletra, no
@@ -131,13 +217,13 @@ export function useEditorAlbum(initial?: EditorAlbum) {
     });
     setAlbum((current) => ({ ...current, elements: [...current.elements, element] }));
     return element.id;
-  }, []);
+  }, [setAlbum]);
 
   const addMotif = useCallback(() => {
     const element = makeMotif({ shape: 'disc', y: 30, size: 34 });
     setAlbum((current) => ({ ...current, elements: [...current.elements, element] }));
     return element.id;
-  }, []);
+  }, [setAlbum]);
 
   /* ── miolo ───────────────────────────────────────────────────────────── */
 
@@ -145,8 +231,8 @@ export function useEditorAlbum(initial?: EditorAlbum) {
     setAlbum((current) => ({
       ...current,
       pages: current.pages.map((page, i) => (i === index ? { ...page, ...changes } : page)),
-    }));
-  }, []);
+    }), `page:${index}:${Object.keys(changes)}`);
+  }, [setAlbum]);
 
   /**
    * Troca o tipo da página. A foto que o tipo novo não mostra **não fica
@@ -156,10 +242,10 @@ export function useEditorAlbum(initial?: EditorAlbum) {
   const changeLayout = useCallback(
     (index: number, layout: EditorLayoutId) => {
       const result = relayoutPage(album, index, layout);
-      setAlbum(result.album);
+      setAlbum(() => result.album);
       return result;
     },
-    [album],
+    [album, setAlbum],
   );
 
   const updateFrame = useCallback(
@@ -176,9 +262,9 @@ export function useEditorAlbum(initial?: EditorAlbum) {
               }
             : page,
         ),
-      }));
+      }), `frame:${pageIndex}:${slotIndex}:${Object.keys(changes)}`);
     },
-    [],
+    [setAlbum],
   );
 
   /* ── texto na página ──────────────────────────────────────────────────── */
@@ -197,7 +283,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
       ),
     }));
     return block.id;
-  }, []);
+  }, [setAlbum]);
 
   const updateTextBlock = useCallback(
     (pageIndex: number, id: string, changes: Partial<PageTextBlock>) => {
@@ -213,9 +299,9 @@ export function useEditorAlbum(initial?: EditorAlbum) {
               }
             : page,
         ),
-      }));
+      }), `text:${pageIndex}:${id}:${Object.keys(changes)}`);
     },
-    [],
+    [setAlbum],
   );
 
   const removeTextBlock = useCallback((pageIndex: number, id: string) => {
@@ -227,14 +313,14 @@ export function useEditorAlbum(initial?: EditorAlbum) {
           : page,
       ),
     }));
-  }, []);
+  }, [setAlbum]);
 
   const addSheet = useCallback(() => {
     setAlbum((current) => ({
       ...current,
       pages: [...current.pages, ...Array.from({ length: PAGES_PER_SHEET }, () => makePage())],
     }));
-  }, []);
+  }, [setAlbum]);
 
   /** Leva a página `from` para a posição `to` (ver `movePageIn`). */
   const movePage = useCallback((from: number, to: number) => {
@@ -242,7 +328,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
       const pages = movePageIn(current.pages, from, to);
       return pages ? { ...current, pages } : current;
     });
-  }, []);
+  }, [setAlbum]);
 
   /**
    * Folha nova com uma foto já na primeira página dela — é o "soltar em Nova
@@ -270,7 +356,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
         return { ...current, pages: [...pages, first, makePage()] };
       });
     },
-    [],
+    [setAlbum],
   );
 
   /** Remove a folha inteira — a página par e a ímpar que a formam. */
@@ -283,7 +369,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
         pages: current.pages.filter((_, i) => i !== first && i !== first + 1),
       };
     });
-  }, []);
+  }, [setAlbum]);
 
   /**
    * Distribui as fotos pelas páginas em ordem cronológica.
@@ -295,7 +381,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
    * nunca desmancha composição feita à mão.
    */
   const fillChronologically = useCallback((photos: Photo[]) => {
-    setAlbum((current) => {
+    setAlbumQuietly((current) => {
       const placed = new Set(
         current.pages.flatMap((page) =>
           page.slots.map((slot) => slot.photoId).filter((id): id is string => id !== null),
@@ -335,7 +421,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
 
       return { ...current, pages };
     });
-  }, []);
+  }, [setAlbumQuietly]);
 
   /**
    * Troca o conteúdo de dois quadros, de qualquer página — foto e
@@ -365,7 +451,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
         };
       });
     },
-    [],
+    [setAlbum],
   );
 
   /** Tira uma foto de todos os quadros em que ela apareça. */
@@ -379,7 +465,7 @@ export function useEditorAlbum(initial?: EditorAlbum) {
         ),
       })),
     }));
-  }, []);
+  }, [setAlbum]);
 
   /* ── derivados ───────────────────────────────────────────────────────── */
 
@@ -409,7 +495,10 @@ export function useEditorAlbum(initial?: EditorAlbum) {
 
   return {
     album,
-    setAlbum,
+    travel,
+    canUndo: (scope: HistoryScope) => history[scope].past.length > 0,
+    canRedo: (scope: HistoryScope) => history[scope].future.length > 0,
+    syncTitle,
     patch,
     spine,
     sheets,

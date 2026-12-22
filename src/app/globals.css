@@ -5169,6 +5169,10 @@ html {
   backdrop-filter: blur(8px);
   box-shadow: 0 6px 18px -10px rgb(0 0 0 / 0.5);
 }
+.ae-zoom.ae-history {
+  right: auto;
+  left: 14px;
+}
 .ae-zoom button {
   display: grid;
   place-items: center;
