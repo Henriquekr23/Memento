@@ -8962,6 +8962,56 @@ textarea.ae-input {
   font-size: 12px;
 }
 /* Menu de ordenação no canto da área. */
+/* Os ajustes da divisão, ao lado da ordenação. */
+.af-sort-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.af-day-openings {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 13.5px;
+  color: var(--album-ink-2);
+  cursor: pointer;
+}
+.af-day-openings input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--landing-cta);
+}
+.af-arrange {
+  display: inline-flex;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid var(--album-line-2);
+  border-radius: 999px;
+  background: var(--color-surface-2);
+}
+.af-arrange button {
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--album-ink-2);
+  font-family: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.af-arrange button[aria-pressed='true'] {
+  background: var(--landing-pill);
+  color: var(--album-accent-ink);
+  font-weight: 650;
+}
+.af-arrange button:focus-visible,
+.af-day-openings input:focus-visible {
+  outline: 2px solid var(--landing-cta);
+  outline-offset: 2px;
+}
 .af-sortmenu {
   position: relative;
   flex: none;

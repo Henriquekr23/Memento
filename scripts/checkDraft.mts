@@ -42,6 +42,8 @@ const state = {
   isManuallyOrdered: true,
   groups,
   sortMode: 'custom' as const,
+  arrangement: 'pairs' as const,
+  hasDayOpenings: true,
   customGroups: groups,
   composition: composeFromGroups(groups, 'Serra'),
   builtPlan: 'a,b',

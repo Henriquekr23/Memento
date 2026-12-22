@@ -217,8 +217,19 @@ leitura de EXIF.
       vizinha). As ordenações do canto (data, data inversa, nome, aleatório)
       reordenam **mantendo as contagens**; "Personalizado" volta à última
       divisão feita à mão. A etapa 3 nasce exatamente dessa divisão
-      (`composeFromGroups`, tipo de página por contagem). O deslize (FLIP) mede
+      (`composeFromGroups`, tipo de página por contagem e formato). O deslize (FLIP) mede
       por `getBoundingClientRect`, porque a foto muda de coluna (de pai).
+    - **A partida é por dia e por formato** (`arrange.ts`, puro): uma página não
+      mistura dois dias, e só divide a página quem tem o mesmo formato (duas
+      deitadas empilhadas, duas em pé lado a lado, uma deitada sozinha inteira
+      com margem). Quem não tem data de EXIF forma o próprio trecho. "Duas por
+      página" volta à fatia simples. É regra de data e proporção, sem olhar o
+      conteúdo da foto. "Abrir cada dia com a data" (desligado) põe uma página
+      de texto antes de cada dia; ela entra na chave `plan`, então ligar ou
+      desligar com páginas montadas também pergunta antes de refazer.
+    - **`exif.width/height` é o tamanho em pé**, medido na importação pelo
+      próprio navegador, e não o do EXIF (que ignora a rotação). `null` = este
+      navegador não abre o arquivo.
     - **Etapas 3 e 4 são o mesmo `AlbumEditor`**, montado uma vez e recortado
       por `mode`: `pages` (a visão geral `PagesOverview`, desenhada pela
       `/album` via `renderBoard`/`BoardApi`, e a folha aberta; o inspetor de

@@ -17,6 +17,7 @@ import { AlbumEditor, type BoardApi } from '@/features/album-editor/AlbumEditor'
 import { AlbumTopBar } from '@/features/album-flow/AlbumTopBar';
 import { useAlbumEditSave } from '@/features/album-edit/useAlbumEditSave';
 import type { StoredPhoto } from '@/features/album-edit/plan';
+import { arrange, dayStarts, type Arrangement } from '@/features/album-flow/arrange';
 import {
   composeFromGroups,
   groupsFromComposition,
@@ -24,7 +25,6 @@ import {
 } from '@/features/album-flow/compose';
 import { FLOW_COPY } from '@/features/album-flow/copy';
 import {
-  chunk,
   flatten,
   groupsKey,
   mergeOrder,
@@ -110,6 +110,8 @@ function startState(edit?: AlbumFlowEdit, restored?: DraftState | null): DraftSt
     groups: seed.groups,
     // A divisão de um álbum guardado foi feita por alguém: é "Personalizado".
     sortMode: 'custom',
+    arrangement: 'day',
+    hasDayOpenings: false,
     customGroups: seed.groups,
     composition: edit.composition,
     builtPlan: seed.plan,
@@ -199,7 +201,7 @@ export function AlbumFlow({
 
   /**
    * A divisão em páginas da etapa 2. `null` até a pessoa mexer: aí vale a
-   * partida (duas fotos por página, na ordem do acervo).
+   * partida (`arrange`, na ordem do acervo).
    */
   const [groupsState, setGroupsState] = useState<PageGroups | null>(start?.groups ?? null);
   /**
@@ -207,6 +209,10 @@ export function AlbumFlow({
    * um álbum guardado já começa assim: a divisão dele foi feita por alguém.
    */
   const [sortMode, setSortMode] = useState<SortMode>(start?.sortMode ?? 'date');
+  /** Como as páginas se dividem antes de alguém mexer nelas. */
+  const [arrangement, setArrangement] = useState<Arrangement>(start?.arrangement ?? 'day');
+  /** Uma página com a data antes de cada dia. */
+  const [hasDayOpenings, setHasDayOpenings] = useState(start?.hasDayOpenings ?? false);
   /** A última divisão feita à mão — "Personalizado" volta para ela. */
   const [customGroups, setCustomGroups] = useState<PageGroups | null>(
     start?.customGroups ?? null,
@@ -222,13 +228,23 @@ export function AlbumFlow({
     () => album.photos.filter((photo) => selection.excluded.has(photo.id)),
     [album.photos, selection.excluded],
   );
+  const photosById = useMemo(
+    () => new Map(included.map((photo) => [photo.id, photo])),
+    [included],
+  );
   const groups = useMemo(
-    () => syncGroups(groupsState ?? chunk(includedIds), includedIds),
-    [groupsState, includedIds],
+    () =>
+      syncGroups(groupsState ?? arrange(included, arrangement), includedIds, (ids) =>
+        arrange(
+          ids.flatMap((id) => photosById.get(id) ?? []),
+          arrangement,
+        ),
+      ),
+    [arrangement, groupsState, included, includedIds, photosById],
   );
   // A ordem e a divisão: se qualquer uma mudar, as páginas montadas deixam de
-  // corresponder à etapa 2.
-  const plan = groupsKey(groups);
+  // corresponder à etapa 2. As aberturas de dia também são páginas.
+  const plan = groupsKey(groups) + (hasDayOpenings ? '#dias' : '');
   const hasPhotos = album.photos.length > 0;
   /** A cor do álbum para a capa da etapa 1: a escolhida, ou a padrão. */
   const coverColor = colorOf(composition ?? { color: DEFAULT_COLOR });
@@ -253,6 +269,8 @@ export function AlbumFlow({
             isManuallyOrdered: album.isManuallyOrdered,
             groups: groupsState,
             sortMode,
+            arrangement,
+            hasDayOpenings,
             customGroups,
             composition,
             builtPlan,
@@ -261,11 +279,13 @@ export function AlbumFlow({
       album.isManuallyOrdered,
       album.name,
       album.photos,
+      arrangement,
       builtPlan,
       composition,
       customGroups,
       draft,
       groupsState,
+      hasDayOpenings,
       selection.excluded,
       sortMode,
       step,
@@ -300,11 +320,26 @@ export function AlbumFlow({
     setStep(target);
   }, []);
 
+  /** As páginas montadas da divisão da etapa 2. */
+  const compose = useCallback(
+    (base?: EditorAlbum | null) => {
+      const openings = new Map<number, string>();
+      if (hasDayOpenings) {
+        const day = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long' });
+        dayStarts(groups, photosById).forEach((date, index) =>
+          openings.set(index, day.format(date)),
+        );
+      }
+      return composeFromGroups(groups, album.name, base, photosById, openings);
+    },
+    [album.name, groups, hasDayOpenings, photosById, t.locale],
+  );
+
   const openBuild = useCallback(
     (target: BuildStep) => {
       if (!canBuild) return;
       if (!composition || builtPlan === null) {
-        enter(composeFromGroups(groups, album.name), target);
+        enter(compose(), target);
         setBuiltPlan(plan);
         return;
       }
@@ -315,7 +350,7 @@ export function AlbumFlow({
       setRebuildTarget(target);
       setIsRebuildOpen(true);
     },
-    [album.name, builtPlan, canBuild, composition, enter, groups, includedIds, plan],
+    [builtPlan, canBuild, compose, composition, enter, includedIds, plan],
   );
 
   const goTo = useCallback(
@@ -391,12 +426,30 @@ export function AlbumFlow({
         setSortMode('custom');
         return;
       }
-      // Sair do "Personalizado" guarda a divisão feita à mão para poder voltar.
-      if (sortMode === 'custom') setCustomGroups(groups);
-      applyGroups(regroup(groups, sortedIds(included, mode)));
+      const ordered = sortedIds(included, mode);
+      // Por data, as páginas "por dia" se refazem: manter as contagens de uma
+      // ordem na outra juntaria dois dias na mesma página.
+      const byDay = arrangement === 'day' && (mode === 'date' || mode === 'dateDesc');
+      applyGroups(
+        byDay
+          ? arrange(
+              ordered.flatMap((id) => photosById.get(id) ?? []),
+              'day',
+            )
+          : regroup(groups, ordered),
+      );
       setSortMode(mode);
     },
-    [applyGroups, customGroups, groups, included, includedIds, sortMode],
+    [applyGroups, arrangement, customGroups, groups, included, includedIds, photosById],
+  );
+
+  /** Refaz a divisão, na ordem de agora. A feita à mão volta em "Personalizado". */
+  const arrangeBy = useCallback(
+    (how: Arrangement) => {
+      setArrangement(how);
+      applyGroups(arrange(included, how));
+    },
+    [applyGroups, included],
   );
 
   /** O X da etapa 2: tira do álbum, com "Desfazer" (devolve no mesmo lugar). */
@@ -612,7 +665,7 @@ export function AlbumFlow({
         cancelLabel={t.rebuildKeep}
         onConfirm={() => {
           setIsRebuildOpen(false);
-          enter(composeFromGroups(groups, album.name, composition), rebuildTarget);
+          enter(compose(composition), rebuildTarget);
           setBuiltPlan(plan);
         }}
         onCancel={() => {
@@ -648,6 +701,10 @@ export function AlbumFlow({
               outside={outside}
               sortMode={sortMode}
               onSort={sortBy}
+              arrangement={arrangement}
+              onArrange={arrangeBy}
+              hasDayOpenings={hasDayOpenings}
+              onDayOpenings={setHasDayOpenings}
               onMoveTo={moveTo}
               onRemove={remove}
               onRestore={include}

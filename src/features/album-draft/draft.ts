@@ -11,6 +11,7 @@
  */
 
 import { parseComposition } from '@/features/album-save/composition';
+import { ARRANGEMENTS, type Arrangement } from '@/features/album-flow/arrange';
 import {
   MAX_PER_PAGE,
   SORT_MODES,
@@ -35,6 +36,8 @@ export interface DraftState {
   isManuallyOrdered: boolean;
   groups: PageGroups | null;
   sortMode: SortMode;
+  arrangement: Arrangement;
+  hasDayOpenings: boolean;
   customGroups: PageGroups | null;
   composition: EditorAlbum | null;
   /** A divisão com que as páginas foram montadas (ver `builtPlan` no fluxo). */
@@ -179,6 +182,10 @@ export function parseDraft(
     sortMode: SORT_MODES.includes(value.sortMode as SortMode)
       ? (value.sortMode as SortMode)
       : 'date',
+    arrangement: ARRANGEMENTS.includes(value.arrangement as Arrangement)
+      ? (value.arrangement as Arrangement)
+      : 'day',
+    hasDayOpenings: value.hasDayOpenings === true,
     customGroups: parseGroups(value.customGroups, seen),
     composition,
     builtPlan: composition && typeof value.builtPlan === 'string' ? value.builtPlan : null,

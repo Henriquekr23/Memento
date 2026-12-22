@@ -4,6 +4,7 @@
  * O editor (etapa 4 por dentro) continua com os dele, em `album-editor/copy.ts`.
  */
 
+import type { Arrangement } from './arrange';
 import type { SortMode } from './pageGroups';
 import type { Lang } from '@/features/i18n/lang';
 
@@ -56,6 +57,9 @@ export interface FlowCopy {
   sortShort: Record<SortMode, string>;
   sortLong: Record<SortMode, string>;
   sortCustomEmpty: string;
+  arrangeLabel: string;
+  arrange: Record<Arrangement, string>;
+  dayOpenings: string;
 
   /* comuns às etapas 2 e 3 */
   removeAria: (name: string) => string;
@@ -187,6 +191,9 @@ const pt: FlowCopy = {
     custom: 'Personalizado',
   },
   sortCustomEmpty: 'Arraste uma foto para criar a sua ordem.',
+  arrangeLabel: 'Como dividir as páginas',
+  arrange: { day: 'Por dia', pairs: 'Duas por página' },
+  dayOpenings: 'Abrir cada dia com a data',
 
   removeAria: (name) => `Tirar ${name} do álbum`,
   removed: 'Foto tirada do álbum.',
@@ -316,6 +323,9 @@ const en: FlowCopy = {
     custom: 'Custom',
   },
   sortCustomEmpty: 'Drag a photo to make your own order.',
+  arrangeLabel: 'How to split the pages',
+  arrange: { day: 'By day', pairs: 'Two per page' },
+  dayOpenings: 'Open each day with its date',
 
   removeAria: (name) => `Take ${name} out of the album`,
   removed: 'Photo taken out of the album.',

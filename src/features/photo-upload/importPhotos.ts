@@ -44,9 +44,32 @@ function createId(): string {
   return `photo_${Math.random().toString(36).slice(2)}_${Date.now()}`;
 }
 
+/**
+ * O tamanho da foto como ela aparece, já com a rotação da câmera aplicada.
+ *
+ * As medidas do EXIF não servem: o celular grava a foto em pé como deitada mais
+ * uma etiqueta "girar 90°", e é a proporção na tela que decide a página dela.
+ * `null` quando este navegador não abre o formato (HEIC fora do Safari).
+ */
+function measure(url: string): Promise<{ width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () =>
+      resolve(
+        image.naturalWidth > 0
+          ? { width: image.naturalWidth, height: image.naturalHeight }
+          : null,
+      );
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
+}
+
 async function toPhoto(file: File): Promise<Photo> {
   const exif = await parseExif(file);
   const hasExifDate = exif.takenAt !== null;
+  const previewUrl = URL.createObjectURL(file);
+  const size = await measure(previewUrl);
 
   return {
     id: createId(),
@@ -54,8 +77,8 @@ async function toPhoto(file: File): Promise<Photo> {
     fileName: file.name,
     extension: getExtension(file.name) || 'jpg',
     sizeInBytes: file.size,
-    previewUrl: URL.createObjectURL(file),
-    exif,
+    previewUrl,
+    exif: { ...exif, width: size?.width ?? null, height: size?.height ?? null },
     timestamp: hasExifDate ? (exif.takenAt as Date) : new Date(file.lastModified),
     timestampSource: hasExifDate ? 'exif' : 'file',
     included: true,

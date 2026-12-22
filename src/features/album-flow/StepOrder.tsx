@@ -3,6 +3,7 @@
 import { useLang } from '@/features/i18n/LangProvider';
 import type { Photo } from '@/types/photo';
 
+import type { Arrangement } from './arrange';
 import { FLOW_COPY } from './copy';
 import type { PageGroups, SortMode } from './pageGroups';
 import { PhotoSorter } from './PhotoSorter';
@@ -21,6 +22,10 @@ export function StepOrder({
   outside,
   sortMode,
   onSort,
+  arrangement,
+  onArrange,
+  hasDayOpenings,
+  onDayOpenings,
   onMoveTo,
   onRemove,
   onRestore,
@@ -34,6 +39,10 @@ export function StepOrder({
   outside: readonly Photo[];
   sortMode: SortMode;
   onSort: (mode: SortMode) => void;
+  arrangement: Arrangement;
+  onArrange: (how: Arrangement) => void;
+  hasDayOpenings: boolean;
+  onDayOpenings: (on: boolean) => void;
   onMoveTo: (id: string, group: number, index: number) => void;
   onRemove: (id: string) => void;
   onRestore: (id: string) => void;
@@ -69,6 +78,10 @@ export function StepOrder({
         outside={outside}
         sortMode={sortMode}
         onSort={onSort}
+        arrangement={arrangement}
+        onArrange={onArrange}
+        hasDayOpenings={hasDayOpenings}
+        onDayOpenings={onDayOpenings}
         onMoveTo={onMoveTo}
         onRemove={onRemove}
         onRestore={onRestore}
