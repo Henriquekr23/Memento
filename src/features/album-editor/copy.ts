@@ -237,6 +237,13 @@ export interface EditorCopy {
   zoomOut: string;
   zoomFit: string;
 
+  /* desfazer */
+  historyGroup: string;
+  undo: string;
+  undoTip: string;
+  redo: string;
+  redoTip: string;
+
   /* vazio */
   emptyTitle: string;
   emptyBody: string;
@@ -470,6 +477,12 @@ const PT: EditorCopy = {
   zoomIn: 'Aproximar',
   zoomOut: 'Afastar',
   zoomFit: 'Encaixar na tela',
+
+  historyGroup: 'Desfazer e refazer',
+  undo: 'Desfazer',
+  undoTip: 'Desfazer (Ctrl+Z)',
+  redo: 'Refazer',
+  redoTip: 'Refazer (Ctrl+Shift+Z)',
 
   emptyTitle: 'Comece pelas fotos',
   emptyBody:
@@ -706,6 +719,12 @@ const EN: EditorCopy = {
   zoomIn: 'Zoom in',
   zoomOut: 'Zoom out',
   zoomFit: 'Fit to screen',
+
+  historyGroup: 'Undo and redo',
+  undo: 'Undo',
+  undoTip: 'Undo (Ctrl+Z)',
+  redo: 'Redo',
+  redoTip: 'Redo (Ctrl+Shift+Z)',
 
   emptyTitle: 'Start with the photos',
   emptyBody:

@@ -15,8 +15,14 @@ import { includedInOrder, pruneExcluded } from './selection';
  * devolvê-la, e para isso a foto não pode sumir da lista. Em que quadro ela
  * volta é decisão dos quadros (`album-flow/cells.ts`), não daqui.
  */
-export function useAlbumSelection(photos: readonly Photo[]) {
-  const [excludedRaw, setExcluded] = useState<ReadonlySet<string>>(() => new Set());
+export function useAlbumSelection(
+  photos: readonly Photo[],
+  /** Quem já começa de fora — um rascunho reaberto. */
+  initialExcluded?: readonly string[],
+) {
+  const [excludedRaw, setExcluded] = useState<ReadonlySet<string>>(
+    () => new Set(initialExcluded),
+  );
 
   // Foto que saiu do acervo (álbum descartado) não pode continuar "excluída":
   // o conjunto é podado na leitura, sem efeito nem estado duplicado.

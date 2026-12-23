@@ -8,6 +8,7 @@ import { useLang } from '@/features/i18n/LangProvider';
 import { useIsTouch } from '@/hooks/useMediaQuery';
 import type { Photo } from '@/types/photo';
 
+import { ARRANGEMENTS, type Arrangement } from './arrange';
 import { FLOW_COPY } from './copy';
 import {
   MAX_PER_PAGE,
@@ -93,6 +94,10 @@ export function PhotoSorter({
   outside,
   sortMode,
   onSort,
+  arrangement,
+  onArrange,
+  hasDayOpenings,
+  onDayOpenings,
   onMoveTo,
   onRemove,
   onRestore,
@@ -105,6 +110,10 @@ export function PhotoSorter({
   outside: readonly Photo[];
   sortMode: SortMode;
   onSort: (mode: SortMode) => void;
+  arrangement: Arrangement;
+  onArrange: (how: Arrangement) => void;
+  hasDayOpenings: boolean;
+  onDayOpenings: (on: boolean) => void;
   onMoveTo: (id: string, group: number, index: number) => void;
   onRemove: (id: string) => void;
   onRestore: (id: string) => void;
@@ -243,7 +252,29 @@ export function PhotoSorter({
           </p>
           <p className="af-help">{isTouch ? t.orderHelpTouch : t.orderHelpPointer}</p>
         </div>
-        <SortMenu mode={sortMode} onSort={onSort} />
+        <div className="af-sort-tools">
+          <label className="af-day-openings">
+            <input
+              type="checkbox"
+              checked={hasDayOpenings}
+              onChange={(event) => onDayOpenings(event.target.checked)}
+            />
+            {t.dayOpenings}
+          </label>
+          <div className="af-arrange" role="group" aria-label={t.arrangeLabel}>
+            {ARRANGEMENTS.map((how) => (
+              <button
+                key={how}
+                type="button"
+                aria-pressed={arrangement === how}
+                onClick={() => onArrange(how)}
+              >
+                {t.arrange[how]}
+              </button>
+            ))}
+          </div>
+          <SortMenu mode={sortMode} onSort={onSort} />
+        </div>
       </div>
 
       {photos.length === 0 ? (

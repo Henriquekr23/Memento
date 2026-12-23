@@ -54,9 +54,13 @@ export function groupsKey(groups: PageGroups): string {
  * - Quem entrou e não está em grupo nenhum entra **depois da foto que vem
  *   antes dela** na lista: uma foto só (a que voltou pelo "Desfazer") cabe no
  *   grupo dessa vizinha se ele tiver vaga; um lote de fotos novas vira páginas
- *   novas de `DEFAULT_PER_PAGE`, logo depois.
+ *   novas, logo depois, divididas por `split`.
  */
-export function syncGroups(groups: PageGroups, ids: readonly string[]): PageGroups {
+export function syncGroups(
+  groups: PageGroups,
+  ids: readonly string[],
+  split: (ids: readonly string[]) => PageGroups = chunk,
+): PageGroups {
   const wanted = new Set(ids);
   const next = groups
     .map((group) => group.filter((id) => wanted.has(id)))
@@ -83,7 +87,7 @@ export function syncGroups(groups: PageGroups, ids: readonly string[]): PageGrou
       const group = next[at];
       group.splice(group.indexOf(before as string) + 1, 0, run[0]);
     } else {
-      next.splice(at + 1, 0, ...chunk(run));
+      next.splice(at + 1, 0, ...split(run));
     }
     run.forEach((id) => placed.add(id));
     i = j;
