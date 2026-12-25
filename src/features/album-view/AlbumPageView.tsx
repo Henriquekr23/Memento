@@ -1,15 +1,12 @@
 import { AccountShell } from '@/features/account/AccountShell';
 import { ContributionInbox } from '@/features/album-contrib/ContributionInbox';
-import { InviteControls } from '@/features/album-contrib/InviteControls';
 import type { Inbox } from '@/features/album-contrib/loadContributions';
-import { CollaboratorList } from '@/features/album-edit/CollaboratorList';
-import { FinishControls } from '@/features/album-edit/FinishControls';
 import type { Collaborator } from '@/features/album-edit/loadCollaborators';
 
 import { AlbumHeader } from './AlbumHeader';
 import { AlbumViewer } from './AlbumViewer';
 import type { LoadedAlbum } from './loadAlbum';
-import { ShareControls } from './ShareControls';
+import { SharePanel } from './SharePanel';
 
 /**
  * A página de um álbum guardado, já com os dados na mão — quem carrega é a
@@ -21,7 +18,7 @@ import { ShareControls } from './ShareControls';
  * topo com a marca, "← Meus álbuns", título grande e centrado, ações em pílula
  * logo abaixo. O álbum vem logo depois do título — o objeto é o produto — e,
  * para o dono, depois dele: o que chegou pelo convite e um painel só com link
- * público, convite, quem monta junto e dar por pronto.
+ * público, convite, quem monta junto e finalizar (`SharePanel`).
  */
 export function AlbumPageView({
   album,
@@ -78,29 +75,7 @@ export function AlbumPageView({
               contributorCount={inbox.contributorCount}
             />
 
-            <section className="ac-card av-panel" aria-labelledby="av-panel-title">
-              <header className="av-panel-head">
-                <h2 id="av-panel-title" className="ac-card-title">
-                  Compartilhar e montar junto
-                </h2>
-              </header>
-              <ShareControls albumId={album.id} isPublic={album.isPublic} variant="row" />
-              <div className="av-group">
-                <InviteControls
-                  albumId={album.id}
-                  token={album.inviteToken}
-                  role={album.inviteRole}
-                  locked={album.lockedAt !== null}
-                />
-                <CollaboratorList albumId={album.id} collaborators={collaborators} />
-              </div>
-              {/* Dar por pronto por último: é o gesto que encerra os outros. */}
-              <FinishControls
-                albumId={album.id}
-                lockedAt={album.lockedAt}
-                photoCount={album.photos.length}
-              />
-            </section>
+            <SharePanel album={album} collaborators={collaborators} />
           </div>
         )}
       </section>

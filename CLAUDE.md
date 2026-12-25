@@ -258,7 +258,8 @@ leitura de EXIF.
     `preserve-3d` a virar `flat`, e as faces achatam todas no mesmo plano. Foi
     um `drop-shadow` em `.ae-3d-box` que deixou o livro do `Book3D` parecendo um
     cartão com uma listra na borda por muito tempo: a sombra projetada mora fora
-    da caixa (`.ae-3d-cast`), e a perspectiva desceu para `.ae-3d-scene`, que é
+    da caixa (`.ae-3d-cast`, com a silhueta do livro calculada em
+    `bookShadow.ts`), e a perspectiva desceu para `.ae-3d-scene`, que é
     o pai direto da caixa.
 17. **A luz da cena 3D é fixa; quem gira é o livro.** `lit()` em `Book3D` dá o
     brilho de cada face pela normal dela — não há `brightness` chapado por face.
@@ -478,8 +479,9 @@ leitura de EXIF.
   só carrega). "← Meus álbuns" para quem monta, título e ações (`AlbumHeader`:
   Editar · Baixar PDF · Montar o meu), o álbum com `layout="top"` (trilho
   deitado acima, para o livro ficar no centro) e, para o dono, a caixa de
-  entrada e um painel só (`.av-panel`): link público, convite (segmentado +
-  campo de copiar), quem monta junto, dar por pronto. O PDF dali sai das fotos
+  entrada e um painel só (`SharePanel`): link público, convite e finalizar, três
+  linhas iguais (nome, uma frase, controle à direita). O endereço e o papel do
+  convite só aparecem com o interruptor ligado. O PDF dali sai das fotos
   guardadas (até 2000 px) e só é oferecido a quem monta.
 - **URL assinada é presa na primeira que chegou** (`AlbumViewer`): cada render
   do servidor assina de novo, e um `router.refresh()` trocava a URL de todas as
@@ -511,7 +513,7 @@ leitura de EXIF.
 - **Fechar o convite não tira ninguém.** Quem já entrou continua dentro; tirar
   é apagar a linha de `album_editors` (`CollaboratorList`). São duas portas
   diferentes, e a tela diz isso.
-- **"Enviar o álbum" (`albums.locked_at`) é estado do álbum, não permissão.**
+- **"Finalizar álbum" (`albums.locked_at`) é estado do álbum, não permissão.**
   Finalizado, `can_edit_album` e `can_contribute` devolvem falso: nem
   composição muda, nem entra foto pelo convite, para ninguém. Só o dono reabre
   — e a tranca não vale para ele no banco de propósito, porque destrancar é um

@@ -3,7 +3,10 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
+import { ACCOUNT_COPY } from '@/features/account/copy';
 import { CopyField } from '@/features/album-view/CopyField';
+import { ALBUM_VIEW_COPY } from '@/features/album-view/copy';
+import { useLang } from '@/features/i18n/LangProvider';
 import { useOrigin } from '@/hooks/useOrigin';
 import type { AlbumInviteRole } from '@/lib/supabase/types';
 
@@ -27,6 +30,10 @@ import { closeInvite, openInvite } from './actions';
  * anterior morre na hora. Dois links vivos com papéis diferentes pareceriam
  * mais generosos e seriam piores: revogar o de edição deixaria o de envio
  * aberto sem ninguém perceber.
+ *
+ * Na tela é a mesma linha do link público: interruptor, e o endereço embaixo
+ * quando está ligado. Ligar começa sempre por "mandar fotos", o papel que dá
+ * menos acesso. Desligar e ligar de novo é o que gera outro link.
  */
 export function InviteControls({
   albumId,
@@ -43,6 +50,8 @@ export function InviteControls({
   locked: boolean;
 }) {
   const router = useRouter();
+  const { lang } = useLang();
+  const t = ALBUM_VIEW_COPY[lang];
   const [token, setToken] = useState(initial);
   const [role, setRole] = useState<AlbumInviteRole>(initialRole ?? 'contribute');
   const [error, setError] = useState<string | null>(null);
@@ -85,101 +94,70 @@ export function InviteControls({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('O navegador não deixou copiar. Selecione o link e copie à mão.');
+      setError(t.copyFailed);
     }
   }
 
-  /** Escolher o papel: com convite aberto, troca o link (o anterior morre). */
+  /** Trocar o papel gera outro link, e o anterior morre. */
   function pick(next: AlbumInviteRole) {
-    if (next === role || pending) return;
-    if (token) open(next);
-    else setRole(next);
+    if (next !== role && !pending) open(next);
   }
+
+  const on = token !== null;
+  const hint = locked
+    ? t.inviteLocked
+    : !on
+      ? t.inviteOff
+      : role === 'edit'
+        ? t.inviteEdit
+        : t.inviteContribute;
 
   return (
     <div className="av-item">
-      <div className="av-item-text">
-        <h3 className="av-item-title">Convidar quem estava junto</h3>
-        <p className="ac-hint">
-          Um link para trazer as fotos dos outros — ou para montar o álbum a várias mãos.
-        </p>
-      </div>
-
-      {/* Duas portas, um link por vez: escolher a outra com o convite aberto
-          gera outro endereço, e o texto embaixo diz isso. A escolha fica
-          visível o tempo todo, porque é assim que se troca de papel. */}
-      <div className="av-seg" role="group" aria-label="O que este convite dá">
+      <div className="av-item-head">
+        <div className="av-item-text">
+          <h3 className="av-item-title">{t.inviteTitle}</h3>
+          <p className="ac-hint">{hint}</p>
+        </div>
+        {/* Finalizado, dá para encerrar um convite aberto, mas não abrir outro:
+            o link nasceria sem receber nada. */}
         <button
           type="button"
-          aria-pressed={role === 'contribute'}
-          disabled={pending}
-          onClick={() => pick('contribute')}
+          role="switch"
+          aria-checked={on}
+          aria-label={t.inviteTitle}
+          disabled={pending || (locked && !on)}
+          onClick={() => (on ? close() : open('contribute'))}
+          className="ac-switch"
         >
-          Só mandar fotos
-        </button>
-        <button
-          type="button"
-          aria-pressed={role === 'edit'}
-          disabled={pending}
-          onClick={() => pick('edit')}
-        >
-          Mandar e montar
+          <span aria-hidden className="ac-switch-knob" />
         </button>
       </div>
-      <p className="ac-hint">
-        {role === 'edit'
-          ? 'Quem entrar pelo link monta o álbum junto com você, na mesma bancada. Dê só para quem você quer de fato dentro.'
-          : 'Quem entrar pelo link manda fotos. Elas esperam a sua aprovação antes de entrar no álbum.'}
-        {token ? ' Trocar a opção gera outro link.' : ''}
-      </p>
 
-      {locked && (
-        <p className="ac-hint is-warn">
-          O álbum está finalizado: o link existe, mas ninguém manda foto nem abre a
-          montagem até você reabrir.
-        </p>
-      )}
-
-      {token ? (
+      {on && !locked && (
         <>
+          <div className="av-seg" role="group" aria-label={t.inviteRoleLabel}>
+            {(['contribute', 'edit'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={role === option}
+                disabled={pending}
+                onClick={() => pick(option)}
+              >
+                {option === 'edit' ? t.roleEdit : t.roleContribute}
+              </button>
+            ))}
+          </div>
           <CopyField
             value={link}
-            label={copied ? 'Copiado' : 'Copiar convite'}
+            label={copied ? ACCOUNT_COPY[lang].copied : ACCOUNT_COPY[lang].copyLink}
             copied={copied}
             disabled={pending}
             onCopy={copy}
           />
-          <div className="av-minor">
-            <button
-              type="button"
-              onClick={() => open(role)}
-              disabled={pending}
-              className="af-link"
-              title="Cria um link novo. O anterior para de funcionar na hora."
-            >
-              Gerar outro link
-            </button>
-            <span aria-hidden>·</span>
-            <button
-              type="button"
-              onClick={close}
-              disabled={pending}
-              className="af-link"
-              title="Fecha a porta. O que já chegou continua esperando você."
-            >
-              Encerrar convite
-            </button>
-          </div>
+          <p className="ac-hint">{t.inviteReplace}</p>
         </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => open(role)}
-          disabled={pending}
-          className="af-btn af-btn-primary af-btn-sm av-item-cta"
-        >
-          {pending ? 'Criando…' : 'Criar link de convite'}
-        </button>
       )}
 
       {error && (
