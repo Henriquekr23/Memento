@@ -116,9 +116,8 @@ const pt: AccountCopy = {
   publicLink: 'Link público',
   publicOnInline: 'Quem tiver o link abre o álbum.',
   publicOffInline: 'Só você vê este álbum.',
-  publicOnRow:
-    'Quem tiver o link folheia o álbum, sem precisar de conta. Ninguém encontra o álbum por busca.',
-  publicOffRow: 'Desligado: só você e quem monta junto veem o álbum.',
+  publicOnRow: 'Quem tiver o link vê o álbum, sem precisar de conta.',
+  publicOffRow: 'Só você e quem monta junto veem o álbum.',
   copyLink: 'Copiar link',
   copied: 'Copiado',
   linkCopied: 'Link copiado',
@@ -185,9 +184,8 @@ const en: AccountCopy = {
   publicLink: 'Public link',
   publicOnInline: 'Anyone with the link can open the album.',
   publicOffInline: 'Only you can see this album.',
-  publicOnRow:
-    'Anyone with the link can flip through the album, no account needed. Nobody finds it by searching.',
-  publicOffRow: 'Off: only you and the people building with you can see the album.',
+  publicOnRow: 'Anyone with the link can see the album, no account needed.',
+  publicOffRow: 'Only you and the people building with you can see the album.',
   copyLink: 'Copy link',
   copied: 'Copied',
   linkCopied: 'Link copied',

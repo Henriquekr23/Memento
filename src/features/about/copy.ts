@@ -22,7 +22,6 @@ export const STACK = [
   { name: 'TypeScript', role: { pt: 'tipagem', en: 'typing' } },
   { name: 'Tailwind v4', role: { pt: 'estilo', en: 'styling' } },
   { name: 'exifr', role: { pt: 'metadados EXIF', en: 'EXIF metadata' } },
-  { name: 'dnd-kit', role: { pt: 'arrastar e soltar', en: 'drag and drop' } },
 ] as const;
 
 export const ABOUT: Record<Lang, AboutCopy> = {

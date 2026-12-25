@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
+import { ALBUM_VIEW_COPY } from '@/features/album-view/copy';
+import { useLang } from '@/features/i18n/LangProvider';
+
 import { removeCollaborator } from './actions';
 import type { Collaborator } from './loadCollaborators';
 
@@ -21,6 +24,8 @@ export function CollaboratorList({
   collaborators: Collaborator[];
 }) {
   const router = useRouter();
+  const { lang } = useLang();
+  const t = ALBUM_VIEW_COPY[lang];
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -40,24 +45,22 @@ export function CollaboratorList({
 
   return (
     <div className="av-sub">
-      <p className="av-sublabel">
-        Montando junto com você · {collaborators.length}
-      </p>
+      <p className="ac-hint">{t.buildingTogether}</p>
       <ul className="av-people">
         {collaborators.map((person) => (
           <li key={person.userId} className="av-person">
             <span aria-hidden className="av-person-avatar">
               {(person.name || 'A').trim().charAt(0).toUpperCase()}
             </span>
-            <span className="av-person-name">{person.name || 'Alguém'}</span>
+            <span className="av-person-name">{person.name || t.someone}</span>
             <button
               type="button"
               onClick={() => remove(person.userId)}
               disabled={pending}
               className="af-link av-person-out"
-              title="Fecha a bancada para essa pessoa na hora. O que ela montou continua no álbum."
+              aria-label={t.removePersonAria(person.name || t.someone)}
             >
-              Tirar
+              {t.removePerson}
             </button>
           </li>
         ))}

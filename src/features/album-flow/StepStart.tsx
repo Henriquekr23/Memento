@@ -150,7 +150,7 @@ export function StepStart({
               )}
               {hasPhotos && !dragging ? (
                 <>
-                  <Fan photos={photos} />
+                  <PhotoFan photos={photos} />
                   <p className="af-drop-title" aria-live="polite">
                     {t.ready(count)}
                   </p>
@@ -188,7 +188,7 @@ export function StepStart({
           {status ?? (
             <>
               {hasPhotos ? (
-                <Fan photos={photos} small />
+                <PhotoFan photos={photos} small />
               ) : (
                 <span aria-hidden className="af-drop-icon">
                   <IconUpload size={28} strokeWidth={1.7} />
@@ -216,7 +216,7 @@ export function StepStart({
   );
 }
 
-function Fan({ photos, small = false }: { photos: readonly Photo[]; small?: boolean }) {
+export function PhotoFan({ photos, small = false }: { photos: readonly Photo[]; small?: boolean }) {
   return (
     <span aria-hidden className={`af-fan${small ? ' is-small' : ''}`}>
       {photos.slice(0, FAN.length).map((photo, index) => (

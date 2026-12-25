@@ -6,6 +6,7 @@ import { COVER_MM, SPEC, spineTextSize } from '@/features/album-print/spec';
 import type { EditorAlbum } from '@/types/album-editor';
 import { titleOf } from '@/types/album-editor';
 
+import { BOOK_ORIGIN_Y, BOOK_PERSPECTIVE, bookSilhouette } from './bookShadow';
 import { CoverElementView } from './CoverElementView';
 import { IconMove } from './icons';
 import { COVER_FONTS, colorOf, fontById } from './palette';
@@ -49,8 +50,8 @@ function lit(normalDeg: number, yaw: number, ambient: number, diffuse: number): 
 }
 
 /**
- * O álbum como objeto: capa, contracapa, lombada, bloco de folhas e sombra de
- * contato, orbitável com o mouse e com inércia ao soltar.
+ * O álbum como objeto: capa, contracapa, lombada, bloco de folhas e sombra,
+ * orbitável com o mouse e com inércia ao soltar.
  *
  * Um flipbook (`react-pageflip` e afins) mostra páginas planas; o que a
  * referência de capa pede é volume. Aqui o livro é montado como dois corpos —
@@ -190,6 +191,12 @@ export function Book3D({ album, spine, ppm, hint }: Book3DProps) {
 
   const yaw = rotation.y;
 
+  const silhouette = bookSilhouette(width, height, depth, rotation)
+    .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
+    .join(' ');
+  /** Folga do SVG da sombra em volta do livro: cabe a perspectiva e o desfoque. */
+  const castPad = Math.round(height * 0.3);
+
   /* Quanto a capa da frente está virada para a luz — é isto que move o brilho
      pela superfície, para que ela pareça *receber* a luz da cena em vez de ter
      o brilho pintado nela. */
@@ -252,22 +259,38 @@ export function Book3D({ album, spine, ppm, hint }: Book3DProps) {
       onPointerDown={orbit}
       onKeyDown={onKey}
     >
-      <div className="ae-3d-scene">
-        {/* Sombra projetada no chão: plana, atrás do livro e fora do espaço 3D
-            dele — dentro da caixa ela ficaria escondida no próprio volume, e um
-            `filter` ali achataria a cena inteira. Ela encolhe quando o livro
-            gira de perfil, porque é menos objeto tapando a luz. */}
-        <span
+      <div
+        className="ae-3d-scene"
+        style={{
+          perspective: BOOK_PERSPECTIVE,
+          perspectiveOrigin: `50% ${BOOK_ORIGIN_Y * 100}%`,
+        }}
+      >
+        {/* A sombra tem a silhueta do próprio livro (`bookShadow.ts`), plana e
+            fora do espaço 3D dele. São duas: a rente, que assenta o livro, e a
+            larga, que dá a distância até o fundo. O SVG é maior que o livro
+            para o desfoque não ser cortado na borda. */}
+        <svg
           aria-hidden
           className="ae-3d-cast"
-          style={{
-            width: width * 1.02,
-            height: Math.max(16, depth * 2 + height * 0.05),
-            transform: `translate(-50%,-18%) scaleX(${(
-              0.62 + Math.abs(Math.cos((yaw * Math.PI) / 180)) * 0.38
-            ).toFixed(3)})`,
-          }}
-        />
+          style={{ left: -castPad, top: -castPad }}
+          width={width + castPad * 2}
+          height={height + castPad * 2}
+          viewBox={`${-castPad} ${-castPad} ${width + castPad * 2} ${height + castPad * 2}`}
+        >
+          <polygon
+            className="ae-3d-cast-far"
+            points={silhouette}
+            style={{ filter: `blur(${(height * 0.045).toFixed(1)}px)` }}
+            transform={`translate(0 ${(height * 0.055).toFixed(1)})`}
+          />
+          <polygon
+            className="ae-3d-cast-near"
+            points={silhouette}
+            style={{ filter: `blur(${(height * 0.011).toFixed(1)}px)` }}
+            transform={`translate(0 ${(height * 0.01).toFixed(1)})`}
+          />
+        </svg>
 
         <div
           className="ae-3d-box"
@@ -481,19 +504,6 @@ export function Book3D({ album, spine, ppm, hint }: Book3DProps) {
               height: depth,
               transform: `translate(-50%,-50%) translateY(${height / 2}px) rotateX(-90deg)`,
               filter: 'brightness(.68)',
-            })}
-          />
-
-          {/* Sombra de contato: deitada no chão da cena, não atrás do objeto. */}
-          <div
-            aria-hidden
-            style={face({
-              width: width * 1.15,
-              height: depth * 3 + height * 0.18,
-              transform: `translate(-50%,-50%) translateY(${height / 2 + 4}px) rotateX(90deg) translateZ(${-depth / 2}px)`,
-              background:
-                'radial-gradient(50% 50% at 50% 50%, rgba(0,0,0,.55), rgba(0,0,0,0) 70%)',
-              backfaceVisibility: 'visible',
             })}
           />
         </div>

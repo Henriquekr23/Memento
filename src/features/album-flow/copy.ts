@@ -4,6 +4,7 @@
  * O editor (etapa 4 por dentro) continua com os dele, em `album-editor/copy.ts`.
  */
 
+import type { Arrangement } from './arrange';
 import type { SortMode } from './pageGroups';
 import type { Lang } from '@/features/i18n/lang';
 
@@ -56,6 +57,9 @@ export interface FlowCopy {
   sortShort: Record<SortMode, string>;
   sortLong: Record<SortMode, string>;
   sortCustomEmpty: string;
+  arrangeLabel: string;
+  arrange: Record<Arrangement, string>;
+  dayOpenings: string;
 
   /* comuns às etapas 2 e 3 */
   removeAria: (name: string) => string;
@@ -91,6 +95,9 @@ export interface FlowCopy {
   finishTitle: string;
   finishLead: string;
   downloadPdf: string;
+  /** Com o arquivo da gráfica ao lado, o PDF precisa dizer para que serve. */
+  downloadRead: string;
+  downloadPrint: string;
   backToEdit: string;
   saveCloud: string;
   saving: string;
@@ -187,6 +194,9 @@ const pt: FlowCopy = {
     custom: 'Personalizado',
   },
   sortCustomEmpty: 'Arraste uma foto para criar a sua ordem.',
+  arrangeLabel: 'Como dividir as páginas',
+  arrange: { day: 'Por dia', pairs: 'Duas por página' },
+  dayOpenings: 'Abrir cada dia com a data',
 
   removeAria: (name) => `Tirar ${name} do álbum`,
   removed: 'Foto tirada do álbum.',
@@ -219,6 +229,8 @@ const pt: FlowCopy = {
   finishTitle: 'Seu álbum está pronto.',
   finishLead: 'Folheie antes de baixar. Dá para voltar e mudar o que quiser.',
   downloadPdf: 'Baixar PDF',
+  downloadRead: 'Baixar para ler',
+  downloadPrint: 'Baixar para imprimir',
   backToEdit: 'Voltar e editar',
   saveCloud: 'Salvar na nuvem',
   saving: 'Guardando…',
@@ -316,6 +328,9 @@ const en: FlowCopy = {
     custom: 'Custom',
   },
   sortCustomEmpty: 'Drag a photo to make your own order.',
+  arrangeLabel: 'How to split the pages',
+  arrange: { day: 'By day', pairs: 'Two per page' },
+  dayOpenings: 'Open each day with its date',
 
   removeAria: (name) => `Take ${name} out of the album`,
   removed: 'Photo taken out of the album.',
@@ -348,6 +363,8 @@ const en: FlowCopy = {
   finishTitle: 'Your album is ready.',
   finishLead: 'Flip through it before downloading. You can go back and change anything.',
   downloadPdf: 'Download PDF',
+  downloadRead: 'Download to read',
+  downloadPrint: 'Download to print',
   backToEdit: 'Back to editing',
   saveCloud: 'Save to cloud',
   saving: 'Saving…',

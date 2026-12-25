@@ -18,6 +18,10 @@ export interface PhotoExif {
   gps: GpsCoordinates | null;
   cameraMake: string | null;
   cameraModel: string | null;
+  /**
+   * Tamanho da foto em pé, como o navegador a mostra (não o do EXIF, que ignora
+   * a rotação). `null` se ele não consegue abrir o arquivo.
+   */
   width: number | null;
   height: number | null;
 }

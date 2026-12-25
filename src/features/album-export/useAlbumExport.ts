@@ -3,18 +3,18 @@
 import { useCallback, useState } from 'react';
 
 import { printAlbumExporter } from './pdf/printExporter';
+import { printFilesExporter } from './print/printFiles';
 import type { AlbumExporter, AlbumSnapshot, ExportProgress } from './types';
 
 /**
  * Como o álbum vai embora.
  *
- * Hoje há um destino só — o PDF, que é o álbum em si: o que a pessoa abre,
- * manda para alguém e eventualmente imprime. O mapa existe assim mesmo porque é
- * onde entram os outros: na Fase 2, um exportador que faz upload e devolve link
- * público vira mais uma entrada aqui, e nada mais muda.
+ * `pdf` é o álbum para ler e mandar para alguém; `print` são os arquivos no
+ * gabarito da gráfica, num ZIP.
  */
 export const EXPORTERS = {
   pdf: printAlbumExporter,
+  print: printFilesExporter,
 } as const satisfies Record<string, AlbumExporter>;
 
 export type ExportKind = keyof typeof EXPORTERS;

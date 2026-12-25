@@ -9,10 +9,15 @@ import { SiteFooter } from '@/components/SiteFooter';
 import { FaqWidget } from '@/features/faq/FaqWidget';
 import { buildShareCard } from '@/features/share/shareCard';
 import { saveThankYouHandoff } from '@/features/thank-you/handoff';
+import type { DraftState } from '@/features/album-draft/draft';
+import { DRAFT_COPY } from '@/features/album-draft/copy';
+import { DraftNote } from '@/features/album-draft/DraftNote';
+import { useDraftAutosave } from '@/features/album-draft/useDraftAutosave';
 import { AlbumEditor, type BoardApi } from '@/features/album-editor/AlbumEditor';
 import { AlbumTopBar } from '@/features/album-flow/AlbumTopBar';
 import { useAlbumEditSave } from '@/features/album-edit/useAlbumEditSave';
 import type { StoredPhoto } from '@/features/album-edit/plan';
+import { arrange, dayStarts, type Arrangement } from '@/features/album-flow/arrange';
 import {
   composeFromGroups,
   groupsFromComposition,
@@ -20,7 +25,6 @@ import {
 } from '@/features/album-flow/compose';
 import { FLOW_COPY } from '@/features/album-flow/copy';
 import {
-  chunk,
   flatten,
   groupsKey,
   mergeOrder,
@@ -37,6 +41,8 @@ import { StepNav, type Step } from '@/features/album-flow/StepNav';
 import { StepOrder } from '@/features/album-flow/StepOrder';
 import { ContinueButton, StepStart } from '@/features/album-flow/StepStart';
 import { UndoToast } from '@/features/album-flow/UndoToast';
+import { usePrintAccess } from '@/features/album-print/usePrintAccess';
+import { useLeaveWarning } from '@/features/album-flow/useLeaveWarning';
 import { useAlbumSave } from '@/features/album-save/useAlbumSave';
 import { InlineAuthDialog } from '@/features/auth/InlineAuthDialog';
 import { landingFontVars } from '@/features/landing/fonts';
@@ -72,6 +78,47 @@ export interface AlbumFlowEdit {
   composition: EditorAlbum;
 }
 
+/** O rascunho do aparelho, entregue por `LocalAlbumFlow` (só no álbum novo). */
+export interface AlbumFlowDraft {
+  /** O que estava guardado, ou `null` num álbum que começa agora. */
+  restored: DraftState | null;
+  /** Por que não dá para gravar: outra aba está com ele, ou a leitura falhou. */
+  blocked: 'busy' | 'failed' | null;
+  /** Fotos cujo arquivo já está no aparelho e não precisa ser gravado de novo. */
+  savedPhotoIds: readonly string[];
+  /** Depois de apagado: hora de recomeçar do zero. */
+  onErased: () => void;
+}
+
+/** Referência estável para quem não tem rascunho. */
+const NO_IDS: readonly string[] = [];
+
+/**
+ * Com que estado o fluxo abre: vazio, o álbum guardado na nuvem (a divisão é
+ * lida das páginas) ou o rascunho do aparelho, exatamente como estava.
+ */
+function startState(edit?: AlbumFlowEdit, restored?: DraftState | null): DraftState | null {
+  if (!edit) return restored ?? null;
+  const seed = seedFromEdit(edit);
+  return {
+    // Reabrir um álbum guardado leva direto às páginas: a pessoa voltou para
+    // mexer em alguma coisa, não para escolher as fotos de novo.
+    step: 3,
+    name: edit.title,
+    photos: edit.photos,
+    excluded: [],
+    isManuallyOrdered: true,
+    groups: seed.groups,
+    // A divisão de um álbum guardado foi feita por alguém: é "Personalizado".
+    sortMode: 'custom',
+    arrangement: 'day',
+    hasDayOpenings: false,
+    customGroups: seed.groups,
+    composition: edit.composition,
+    builtPlan: seed.plan,
+  };
+}
+
 /** O estado de partida de um álbum guardado: a divisão lida das páginas. */
 function seedFromEdit(edit: AlbumFlowEdit) {
   const groups = groupsFromComposition(edit.composition);
@@ -101,21 +148,31 @@ function seedFromEdit(edit: AlbumFlowEdit) {
  * entrar na 3; voltar à ordem e seguir de novo **não** desmancha o que foi
  * montado — só se a ordem ou as fotos mudaram, e aí a página pergunta antes.
  */
-export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
+export function AlbumFlow({
+  edit,
+  draft,
+  intro,
+  isReady = true,
+}: {
+  edit?: AlbumFlowEdit;
+  draft?: AlbumFlowDraft;
+  /** No lugar da etapa 1: a pergunta "continuar de onde parou?". */
+  intro?: React.ReactNode;
+  /** `false` enquanto se procura um rascunho: importar agora se perderia. */
+  isReady?: boolean;
+} = {}) {
   const router = useRouter();
   const { lang } = useLang();
   const t = FLOW_COPY[lang];
   // Reabrindo um álbum guardado, o acervo já nasce cheio e "ordenado à mão".
-  const album = useAlbum(edit ? { name: edit.title, photos: edit.photos } : undefined);
-  const [seed] = useState(() => (edit ? seedFromEdit(edit) : null));
-  const selection = useAlbumSelection(album.photos);
+  const [start] = useState(() => startState(edit, draft?.restored));
+  const album = useAlbum(start ?? undefined);
+  const selection = useAlbumSelection(album.photos, start?.excluded);
+  const canPrint = usePrintAccess();
   const { exportAlbum, isExporting, progress, error } = useAlbumExport();
-  const cloud = useAlbumSave();
   const editSave = useAlbumEditSave();
 
-  // Reabrir um álbum guardado leva direto às páginas: a pessoa voltou para
-  // mexer em alguma coisa, não para escolher as fotos de novo.
-  const [step, setStep] = useState<Step>(edit ? 3 : 1);
+  const [step, setStep] = useState<Step>(start?.step ?? 1);
   /** O último X, para o "Desfazer". */
   const [undoId, setUndoId] = useState<string | null>(null);
   const clearUndo = useCallback(() => setUndoId(null), []);
@@ -128,36 +185,46 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
    * que ele renasce igual quando a pessoa volta.
    */
   const [composition, setComposition] = useState<EditorAlbum | null>(
-    edit?.composition ?? null,
+    start?.composition ?? null,
   );
   /** Com que álbum o editor abre na próxima vez que montar. */
   const [editorSeed, setEditorSeed] = useState<EditorAlbum | null>(
-    edit?.composition ?? null,
+    start?.composition ?? null,
   );
   const [editorKey, setEditorKey] = useState(0);
+  /** A página em que o editor abre — a do aviso que a pessoa tocou. */
+  const [focusPage, setFocusPage] = useState(0);
   /**
    * A ordem (quem está e em que sequência) da última vez que a composição e a
    * etapa 2 concordaram. Diferente na volta = a pessoa mudou a ordem, e refazer
    * as páginas tem de ser pergunta, não surpresa.
    */
-  const [builtPlan, setBuiltPlan] = useState<string | null>(seed?.plan ?? null);
+  const [builtPlan, setBuiltPlan] = useState<string | null>(start?.builtPlan ?? null);
   /** Para onde ir depois de responder "Refazer as páginas?". */
   const [rebuildTarget, setRebuildTarget] = useState<BuildStep>(3);
 
   /**
    * A divisão em páginas da etapa 2. `null` até a pessoa mexer: aí vale a
-   * partida (duas fotos por página, na ordem do acervo).
+   * partida (`arrange`, na ordem do acervo).
    */
-  const [groupsState, setGroupsState] = useState<PageGroups | null>(seed?.groups ?? null);
+  const [groupsState, setGroupsState] = useState<PageGroups | null>(start?.groups ?? null);
   /**
    * A ordenação escolhida no canto da etapa 2. Mexer à mão vira `custom` — e
    * um álbum guardado já começa assim: a divisão dele foi feita por alguém.
    */
-  const [sortMode, setSortMode] = useState<SortMode>(edit ? 'custom' : 'date');
+  const [sortMode, setSortMode] = useState<SortMode>(start?.sortMode ?? 'date');
+  /** Como as páginas se dividem antes de alguém mexer nelas. */
+  const [arrangement, setArrangement] = useState<Arrangement>(start?.arrangement ?? 'day');
+  /** Uma página com a data antes de cada dia. */
+  const [hasDayOpenings, setHasDayOpenings] = useState(start?.hasDayOpenings ?? false);
   /** A última divisão feita à mão — "Personalizado" volta para ela. */
-  const [customGroups, setCustomGroups] = useState<PageGroups | null>(seed?.groups ?? null);
+  const [customGroups, setCustomGroups] = useState<PageGroups | null>(
+    start?.customGroups ?? null,
+  );
   const [isRebuildOpen, setIsRebuildOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [isEraseOpen, setIsEraseOpen] = useState(false);
+  const [isLeaveOpen, setIsLeaveOpen] = useState(false);
 
   const included = selection.included;
   const includedIds = useMemo(() => included.map((photo) => photo.id), [included]);
@@ -165,13 +232,23 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
     () => album.photos.filter((photo) => selection.excluded.has(photo.id)),
     [album.photos, selection.excluded],
   );
+  const photosById = useMemo(
+    () => new Map(included.map((photo) => [photo.id, photo])),
+    [included],
+  );
   const groups = useMemo(
-    () => syncGroups(groupsState ?? chunk(includedIds), includedIds),
-    [groupsState, includedIds],
+    () =>
+      syncGroups(groupsState ?? arrange(included, arrangement), includedIds, (ids) =>
+        arrange(
+          ids.flatMap((id) => photosById.get(id) ?? []),
+          arrangement,
+        ),
+      ),
+    [arrangement, groupsState, included, includedIds, photosById],
   );
   // A ordem e a divisão: se qualquer uma mudar, as páginas montadas deixam de
-  // corresponder à etapa 2.
-  const plan = groupsKey(groups);
+  // corresponder à etapa 2. As aberturas de dia também são páginas.
+  const plan = groupsKey(groups) + (hasDayOpenings ? '#dias' : '');
   const hasPhotos = album.photos.length > 0;
   /** A cor do álbum para a capa da etapa 1: a escolhida, ou a padrão. */
   const coverColor = colorOf(composition ?? { color: DEFAULT_COLOR });
@@ -182,23 +259,92 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
   const { addFiles } = album;
   const handleFiles = useCallback((files: File[]) => void addFiles(files, 'album'), [addFiles]);
 
+  /* ── o rascunho no aparelho ─────────────────────────────────────────── */
+
+  const draftState = useMemo<DraftState | null>(
+    () =>
+      !draft || album.photos.length === 0
+        ? null
+        : {
+            step,
+            name: album.name,
+            photos: album.photos,
+            excluded: [...selection.excluded],
+            isManuallyOrdered: album.isManuallyOrdered,
+            groups: groupsState,
+            sortMode,
+            arrangement,
+            hasDayOpenings,
+            customGroups,
+            composition,
+            builtPlan,
+          },
+    [
+      album.isManuallyOrdered,
+      album.name,
+      album.photos,
+      arrangement,
+      builtPlan,
+      composition,
+      customGroups,
+      draft,
+      groupsState,
+      hasDayOpenings,
+      selection.excluded,
+      sortMode,
+      step,
+    ],
+  );
+  const autosave = useDraftAutosave(draftState, {
+    blocked: draft?.blocked ?? null,
+    savedPhotoIds: draft?.savedPhotoIds ?? NO_IDS,
+  });
+  const { discard } = autosave;
+  // Na nuvem o álbum já reabre para edição: o rascunho viraria uma segunda
+  // cópia, oferecida na próxima visita como se ainda faltasse guardar.
+  const cloud = useAlbumSave({ onSaved: discard });
+
+  /** Reeditando: há mudança que ainda não foi para a nuvem? */
+  const hasUnsavedEdits = () =>
+    edit !== undefined &&
+    (album.name !== edit.title ||
+      plan !== start?.builtPlan ||
+      JSON.stringify(composition) !== JSON.stringify(edit.composition));
+  useLeaveWarning(hasUnsavedEdits);
+
   /* ── navegação entre etapas ─────────────────────────────────────────── */
 
   /** Entra nas páginas, na capa ou na finalização com esta composição. */
-  const enter = useCallback((next: EditorAlbum, target: BuildStep) => {
+  const enter = useCallback((next: EditorAlbum, target: BuildStep, page = 0) => {
     setComposition(next);
     if (target !== 5) {
+      setFocusPage(page);
       setEditorSeed(next);
       setEditorKey((key) => key + 1);
     }
     setStep(target);
   }, []);
 
+  /** As páginas montadas da divisão da etapa 2. */
+  const compose = useCallback(
+    (base?: EditorAlbum | null) => {
+      const openings = new Map<number, string>();
+      if (hasDayOpenings) {
+        const day = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long' });
+        dayStarts(groups, photosById).forEach((date, index) =>
+          openings.set(index, day.format(date)),
+        );
+      }
+      return composeFromGroups(groups, album.name, base, photosById, openings);
+    },
+    [album.name, groups, hasDayOpenings, photosById, t.locale],
+  );
+
   const openBuild = useCallback(
     (target: BuildStep) => {
       if (!canBuild) return;
       if (!composition || builtPlan === null) {
-        enter(composeFromGroups(groups, album.name), target);
+        enter(compose(), target);
         setBuiltPlan(plan);
         return;
       }
@@ -209,7 +355,7 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
       setRebuildTarget(target);
       setIsRebuildOpen(true);
     },
-    [album.name, builtPlan, canBuild, composition, enter, groups, includedIds, plan],
+    [builtPlan, canBuild, compose, composition, enter, includedIds, plan],
   );
 
   const goTo = useCallback(
@@ -285,12 +431,30 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
         setSortMode('custom');
         return;
       }
-      // Sair do "Personalizado" guarda a divisão feita à mão para poder voltar.
-      if (sortMode === 'custom') setCustomGroups(groups);
-      applyGroups(regroup(groups, sortedIds(included, mode)));
+      const ordered = sortedIds(included, mode);
+      // Por data, as páginas "por dia" se refazem: manter as contagens de uma
+      // ordem na outra juntaria dois dias na mesma página.
+      const byDay = arrangement === 'day' && (mode === 'date' || mode === 'dateDesc');
+      applyGroups(
+        byDay
+          ? arrange(
+              ordered.flatMap((id) => photosById.get(id) ?? []),
+              'day',
+            )
+          : regroup(groups, ordered),
+      );
       setSortMode(mode);
     },
-    [applyGroups, customGroups, groups, included, includedIds, sortMode],
+    [applyGroups, arrangement, customGroups, groups, included, includedIds, photosById],
+  );
+
+  /** Refaz a divisão, na ordem de agora. A feita à mão volta em "Personalizado". */
+  const arrangeBy = useCallback(
+    (how: Arrangement) => {
+      setArrangement(how);
+      applyGroups(arrange(included, how));
+    },
+    [applyGroups, included],
   );
 
   /** O X da etapa 2: tira do álbum, com "Desfazer" (devolve no mesmo lugar). */
@@ -440,12 +604,48 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
         {edit && (
           <p className="af-edit-ctx">
             <span>{edit.isOwner ? t.editContext : t.editContextGuest}</span>
-            <Link href={`/album/${edit.albumId}`} className="af-edit-back">
+            <Link
+              href={`/album/${edit.albumId}`}
+              className="af-edit-back"
+              onClick={(event) => {
+                if (!hasUnsavedEdits()) return;
+                event.preventDefault();
+                setIsLeaveOpen(true);
+              }}
+            >
               {t.backToAlbum}
             </Link>
           </p>
         )}
+        {draft && <DraftNote status={autosave.status} onErase={() => setIsEraseOpen(true)} />}
       </div>
+
+      <ConfirmDialog
+        open={isEraseOpen}
+        title={t.discardTitle}
+        description={t.discardBody(album.photos.length)}
+        confirmLabel={t.discardConfirm}
+        cancelLabel={t.cancel}
+        destructive
+        onConfirm={() => {
+          setIsEraseOpen(false);
+          void discard().then(draft?.onErased);
+        }}
+        onCancel={() => setIsEraseOpen(false)}
+      />
+      <ConfirmDialog
+        open={isLeaveOpen}
+        title={DRAFT_COPY[lang].leaveTitle}
+        description={DRAFT_COPY[lang].leaveBody}
+        confirmLabel={DRAFT_COPY[lang].leaveConfirm}
+        cancelLabel={DRAFT_COPY[lang].leaveCancel}
+        destructive
+        onConfirm={() => {
+          setIsLeaveOpen(false);
+          if (edit) router.push(`/album/${edit.albumId}`);
+        }}
+        onCancel={() => setIsLeaveOpen(false)}
+      />
 
       {/* Entrar sem sair da página: navegar destruiria o álbum, que só existe
           na memória desta aba. Ver `InlineAuthDialog`. Serve ao "Entrar" do
@@ -470,7 +670,7 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
         cancelLabel={t.rebuildKeep}
         onConfirm={() => {
           setIsRebuildOpen(false);
-          enter(composeFromGroups(groups, album.name, composition), rebuildTarget);
+          enter(compose(composition), rebuildTarget);
           setBuiltPlan(plan);
         }}
         onCancel={() => {
@@ -482,9 +682,10 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
         }}
       />
 
-      <main className="af-main">
+      <main className="af-main" inert={!isReady}>
         <div key={step} className="af-stage lp-remap">
-          {step === 1 && (
+          {step === 1 && intro}
+          {step === 1 && !intro && (
             <StepStart
               name={album.name}
               onName={album.setName}
@@ -505,6 +706,10 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
               outside={outside}
               sortMode={sortMode}
               onSort={sortBy}
+              arrangement={arrangement}
+              onArrange={arrangeBy}
+              hasDayOpenings={hasDayOpenings}
+              onDayOpenings={setHasDayOpenings}
               onMoveTo={moveTo}
               onRemove={remove}
               onRestore={include}
@@ -539,6 +744,16 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
               exportError={error}
               save={finishSave}
               onDownload={() => void handleExport(composition)}
+              onDownloadPrint={
+                canPrint
+                  ? () =>
+                      void exportAlbum(
+                        { name: album.name, photos: included, album: composition },
+                        'print',
+                      )
+                  : undefined
+              }
+              onOpenPage={(index) => enter(composition, 3, index ?? 0)}
               onBack={() => goTo(4)}
             />
           )}
@@ -558,6 +773,7 @@ export function AlbumFlow({ edit }: { edit?: AlbumFlowEdit } = {}) {
                 onName={album.setName}
                 initialAlbum={editorSeed}
                 onChange={setComposition}
+                initialPage={focusPage}
                 mode={step === 3 ? 'pages' : 'cover'}
                 renderBoard={renderBoard}
               />

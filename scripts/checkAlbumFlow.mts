@@ -12,6 +12,7 @@
 
 import assert from 'node:assert/strict';
 
+import { arrange, dayStarts } from '../src/features/album-flow/arrange.ts';
 import { includedInOrder, pruneExcluded } from '../src/features/album-builder/selection.ts';
 import {
   composeFromGroups,
@@ -174,3 +175,54 @@ assert.equal(toSpreads([1, 2, 3, 4]).length, 2);
 }
 
 console.log('checkAlbumFlow: ok');
+
+// ── montagem por dia e por formato ─────────────────────────────────────────
+{
+  const make = (id: string, day: number | null, shape: 'l' | 'p' | 's' | '?') => ({
+    id,
+    timestamp: new Date(2026, 2, day ?? 28, 9),
+    timestampSource: day === null ? ('file' as const) : ('exif' as const),
+    exif: {
+      takenAt: null, gps: null, cameraMake: null, cameraModel: null,
+      width: shape === '?' ? null : shape === 'p' ? 200 : 300,
+      height: shape === '?' ? null : shape === 'l' ? 200 : 300,
+    },
+  });
+  const trip = [
+    make('1', 1, 'l'), make('2', 1, 'l'), make('3', 1, 'l'),
+    make('4', 2, 'p'), make('5', 2, 'p'), make('6', 2, 'l'), make('7', 2, 'p'), make('8', 2, 'p'),
+    make('9', 3, 'p'), make('10', 3, 'l'),
+    make('11', null, 'l'), make('12', null, 's'), make('13', null, '?'),
+  ];
+  const byDay = arrange(trip, 'day');
+  // Uma página não mistura dias, nem formatos; quem não tem data fica à parte.
+  assert.deepEqual(byDay, [
+    ['1', '2'], ['3'], ['4', '5'], ['6', '7', '8'], ['9'], ['10'], ['11', '12'], ['13'],
+  ]);
+  // Nenhuma foto se perde nem troca de lugar.
+  assert.deepEqual(byDay.flat(), trip.map((photo) => photo.id));
+  assert.deepEqual(arrange([], 'day'), []);
+  assert.deepEqual(arrange([trip[0]], 'day'), [['1']]);
+  assert.deepEqual(arrange(trip, 'pairs'), chunk(trip.map((photo) => photo.id)));
+
+  const map = new Map(trip.map((photo) => [photo.id, photo]));
+  const starts = dayStarts(byDay, map);
+  assert.deepEqual([...starts.keys()], [0, 2, 4]);
+
+  const plain = composeFromGroups(byDay, 'V', null, map);
+  assert.deepEqual(plain.pages.map((p) => p.layout), [
+    'duoH', 'inset', 'duoV', 'trio', 'full', 'inset', 'duoH', 'full',
+  ]);
+  assert.equal(plain.pages[1].slots[0].fit, 'contain');
+  assert.equal(plain.pages[0].slots[0].fit, 'cover');
+
+  // Abertura do dia: uma página de texto antes, e a divisão continua a mesma.
+  const opened = composeFromGroups(byDay, 'V', null, map, new Map([[0, '1 de março'], [2, '2 de março']]));
+  assert.equal(opened.pages[0].layout, 'text');
+  assert.equal(opened.pages[0].heading, '1 de março');
+  assert.equal(opened.pages[3].heading, '2 de março');
+  assert.equal(opened.pages.length % 2, 0);
+  assert.deepEqual(groupsFromComposition(opened), byDay);
+}
+
+console.log('montagem por dia: ok');
